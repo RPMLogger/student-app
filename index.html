@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mode Ear Trainer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#a3342c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ear Trainer">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-size:14px}
+/* Layout: one centred column — tabs (Practice / Quiz), shared tempo, one card per step */
+:root{
+  --bg:#f5f3f2; --surface:#ffffff; --fg:#1f1b1a; --muted:#6e6663; --line:#e3dedc;
+  --accent:oklch(0.5 0.15 29); --on-accent:#fff;
+  --good:oklch(0.52 0.12 150); --bad:oklch(0.5 0.15 29);
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#171413; --surface:#211d1c; --fg:#efe9e7; --muted:#a59c99; --line:#36302e;
+  --accent:oklch(0.62 0.16 29); --on-accent:#fff; --good:oklch(0.7 0.14 150); --bad:oklch(0.66 0.16 29); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#171413; --surface:#211d1c; --fg:#efe9e7; --muted:#a59c99; --line:#36302e;
+  --accent:oklch(0.62 0.16 29); --on-accent:#fff; --good:oklch(0.7 0.14 150); --bad:oklch(0.66 0.16 29); color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1{font-family:var(--display);font-weight:700;font-size:26px;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 0;line-height:1.5}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
+.tab{font:600 15px var(--body);background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:10px 14px;cursor:pointer;margin-bottom:-1px}
+.tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:22px}
+.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mode{font:600 15px var(--body);padding:12px 8px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+.mode small{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:3px}
+.mode[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.mode[aria-pressed="true"] small{color:var(--on-accent);opacity:.85}
+.mode:hover:where(:not([aria-pressed="true"]):not(:disabled)){border-color:var(--accent)}
+.mode:disabled{opacity:.45;cursor:default}
+.mode.right{border:2px solid var(--good);color:var(--good)}
+.mode.wrong{border:2px solid var(--bad);color:var(--bad);text-decoration:line-through}
+.stage{text-align:center;display:flex;flex-direction:column;gap:6px;padding:8px 0}
+.key{color:var(--muted);font-size:14px;min-height:20px}
+.key b{color:var(--fg)}
+.big{font-family:var(--display);font-weight:700;font-size:min(34vw,140px);line-height:1;font-variant-numeric:tabular-nums;transition:color .1s}
+.big.char{color:var(--accent)}
+.big.rest{color:var(--line)}
+.strip{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.deg{font-family:var(--display);font-weight:500;font-size:18px;text-align:center;padding:10px 0;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-variant-numeric:tabular-nums;transition:background .08s,color .08s}
+.deg.char{color:var(--accent);border-color:var(--accent)}
+.deg.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.deg.on.char{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.go{font:600 16px var(--body);padding:12px 24px;border-radius:10px;border:0;background:var(--accent);color:var(--on-accent);cursor:pointer;min-width:120px}
+.go.stop{background:var(--fg);color:var(--bg)}
+.ghost{font:600 16px var(--body);padding:11px 20px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+.ghost:hover{border-color:var(--accent)}
+.tempo{display:flex;flex-direction:column;gap:6px}
+.tempo-row{display:flex;justify-content:space-between;font-size:14px}
+.tempo-row b{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.how{color:var(--muted);font-size:14px;line-height:1.6;margin:0}
+.how b{color:var(--fg)}
+.verdict{text-align:center;min-height:64px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.verdict .v{font-family:var(--display);font-weight:700;font-size:34px}
+.verdict .v.ok{color:var(--good)}
+.verdict .v.no{color:var(--bad)}
+.verdict .d{color:var(--muted);font-size:14px}
+.verdict .d b{color:var(--fg)}
+.score{font-size:14px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.score b{color:var(--fg)}
+.head-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+@media (max-width:420px){.deg{font-size:15px;padding:8px 0}.strip{gap:4px}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Mode Ear Trainer</h1>
+    <p class="sub">Learn the sound of Ionian, Lydian and Mixolydian, then test yourself.</p>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" id="t-practice" role="tab" aria-selected="true" data-tab="practice">1 · Practice</button>
+    <button class="tab" id="t-quiz" role="tab" aria-selected="false" data-tab="quiz">2 · Quiz</button>
+  </div>
+
+  <div class="tempo">
+    <div class="tempo-row"><span class="label">Tempo</span><b id="bpmv">80 bpm</b></div>
+    <input type="range" id="bpm" min="40" max="160" step="2" value="80" aria-label="Tempo">
+  </div>
+
+  <!-- PRACTICE -->
+  <section id="practice">
+    <div class="card">
+      <div>
+        <div class="label" style="margin-bottom:8px">Mode</div>
+        <div class="modes" id="modes">
+          <button class="mode" id="m-ionian" data-mode="ionian" aria-pressed="false">Ionian<small>major · 7</small></button>
+          <button class="mode" id="m-lydian" data-mode="lydian" aria-pressed="false">Lydian<small>♯4</small></button>
+          <button class="mode" id="m-mixo" data-mode="mixolydian" aria-pressed="true">Mixolydian<small>♭7</small></button>
+        </div>
+      </div>
+      <div class="stage">
+        <div class="key" id="key">Press <b>Start</b> to begin</div>
+        <div class="big rest" id="big">1</div>
+      </div>
+      <div class="strip" id="strip"></div>
+      <div class="controls"><button class="go" id="go">Start</button></div>
+    </div>
+    <p class="how" style="margin-top:20px"><b>How to practise:</b> sing each number as it lights up (1 2 3 4 5 6 ♭7 8 for Mixolydian). The red number is the note that gives the mode its sound, so lean into it. Press <b>Next</b> for a new random key. Stay on one mode until the numbers come easily, then move on to the next.</p>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz" hidden>
+    <div class="card">
+      <div class="head-row">
+        <div class="label">Which mode was it?</div>
+        <div class="score" id="score">First try: <b>0 / 0</b></div>
+      </div>
+      <div class="verdict" id="verdict"><div class="d">Press <b>Play</b> to hear a scale. It goes up or down from a random note.</div></div>
+      <div class="modes" id="answers">
+        <button class="mode" id="a-ionian" data-mode="ionian" disabled>Ionian</button>
+        <button class="mode" id="a-lydian" data-mode="lydian" disabled>Lydian</button>
+        <button class="mode" id="a-mixo" data-mode="mixolydian" disabled>Mixolydian</button>
+      </div>
+      <div class="strip" id="qstrip" hidden></div>
+      <div class="controls">
+        <button class="go" id="qplay">Play</button>
+        <button class="ghost" id="qagain" hidden>Play again</button>
+      </div>
+    </div>
+    <p class="how" style="margin-top:20px"><b>How to quiz:</b> listen, sing it back in numbers, then pick the mode. If you get it wrong, the right numbers appear. Press <b>Play again</b> and sing along to fix it, then press <b>Next</b>.</p>
+  </section>
+</div>
+
+<script>
+const MODES={
+  ionian:    {name:"Ionian",    steps:[0,2,4,5,7,9,11,12], labels:["1","2","3","4","5","6","7","8"], char:6},
+  lydian:    {name:"Lydian",    steps:[0,2,4,6,7,9,11,12], labels:["1","2","3","♯4","5","6","7","8"], char:3},
+  mixolydian:{name:"Mixolydian",steps:[0,2,4,5,7,9,10,12], labels:["1","2","3","4","5","6","♭7","8"], char:6}
+};
+const NAMES=["C","D♭","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
+const $=id=>document.getElementById(id);
+const bpm=$("bpm");
+bpm.addEventListener("input",()=>{$("bpmv").textContent=bpm.value+" bpm"});
+
+/* ---------- sound ----------
+   Real recorded notes from samples/guitar/<Note><Octave>.mp3 (e.g. Bb2.mp3, Db3.mp3).
+   Any note without a file falls back to a synthesized plucked string (Karplus–Strong).
+   Everything goes through a light room reverb. */
+const SAMPLE_DIR="samples/guitar/", LOW=45, HIGH=67;          // A2..G4 = every note the app can play
+const FILE_NAMES=["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+let ctx=null, out=null, loading=null; const cache={}, samples={};
+function audio(){
+  if(!ctx){
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    out=ctx.createGain(); out.gain.value=0.9;
+    const verb=ctx.createConvolver(), wet=ctx.createGain(); wet.gain.value=0.22;
+    const len=Math.floor(ctx.sampleRate*1.8), ir=ctx.createBuffer(2,len,ctx.sampleRate);
+    for(let c=0;c<2;c++){ const d=ir.getChannelData(c); for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3); }
+    verb.buffer=ir;
+    out.connect(ctx.destination); out.connect(verb).connect(wet).connect(ctx.destination);
+  }
+  ctx.resume(); return ctx;
+}
+function soundsReady(){                                       // load once; give up after 5 s and use the synth
+  audio();
+  if(!loading){
+    const jobs=[];
+    for(let m=LOW;m<=HIGH;m++){
+      const url=SAMPLE_DIR+FILE_NAMES[m%12]+(Math.floor(m/12)-1)+".mp3";
+      jobs.push(fetch(url).then(r=>r.ok?r.arrayBuffer():null)
+        .then(b=>b&&new Promise((res,rej)=>ctx.decodeAudioData(b,res,rej)))
+        .then(buf=>{ if(buf) samples[m]=buf; }).catch(()=>{}));
+    }
+    loading=Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,5000))]);
+  }
+  return loading;
+}
+function pluck(midi){
+  if(cache[midi]) return cache[midi];
+  const sr=ctx.sampleRate, f=440*Math.pow(2,(midi-69)/12), len=Math.floor(sr*1.6);
+  const buf=ctx.createBuffer(1,len,sr), d=buf.getChannelData(0), N=Math.round(sr/f);
+  const ring=new Float32Array(N); for(let i=0;i<N;i++) ring[i]=Math.random()*2-1;
+  let p=0;
+  for(let i=0;i<len;i++){ const n=(p+1)%N, v=(ring[p]+ring[n])*0.5*0.996; d[i]=ring[p]; ring[p]=v; p=n; }
+  return cache[midi]=buf;
+}
+function play(midi,t){
+  const s=ctx.createBufferSource(), real=samples[midi];
+  s.buffer=real||pluck(midi);
+  const g=ctx.createGain(); g.gain.setValueAtTime(real?0.8:0.5,t); g.gain.setTargetAtTime(0,t+1.4,0.12);
+  s.connect(g).connect(out); s.start(t); s.stop(t+2.2);
+}
+let lastRoot=-1;
+function randomRoot(){ let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); return lastRoot=r; } // A2–G3
+
+/* ---------- shared player: plays notes, tempo read live, calls back on each note + at end ---------- */
+const player={timer:0,raf:0,events:[],seq:[],idx:0,next:0,onNote:null,onEnd:null,busy:false};
+function playSeq(seq,onNote,onEnd){
+  stopPlayer(); audio();
+  Object.assign(player,{seq,idx:0,events:[],next:ctx.currentTime+0.1,onNote,onEnd,busy:true});
+  const sched=()=>{
+    const beat=60/+bpm.value;
+    while(player.next<ctx.currentTime+0.12){
+      if(player.idx>=player.seq.length){ player.events.push({t:player.next,end:true}); clearInterval(player.timer); return; }
+      const n=player.seq[player.idx++]; play(n.midi,player.next);
+      player.events.push({t:player.next,n}); player.next+=beat;
+    }
+  };
+  const draw=()=>{
+    while(player.events.length && player.events[0].t<=ctx.currentTime){
+      const e=player.events.shift();
+      if(e.end){ player.busy=false; cancelAnimationFrame(player.raf); player.onEnd&&player.onEnd(); return; }
+      player.onNote&&player.onNote(e.n);
+    }
+    player.raf=requestAnimationFrame(draw);
+  };
+  player.timer=setInterval(sched,25); sched(); player.raf=requestAnimationFrame(draw);
+}
+function stopPlayer(){ clearInterval(player.timer); cancelAnimationFrame(player.raf); player.events=[]; player.busy=false; }
+
+function buildStrip(el,mode,order){
+  const m=MODES[mode];
+  el.innerHTML=order.map(i=>`<div class="deg${i===m.char?" char":""}" data-i="${i}">${m.labels[i]}</div>`).join("");
+}
+function lightStrip(el,i){ el.querySelectorAll(".deg").forEach(d=>d.classList.toggle("on",+d.dataset.i===i)); }
+const UP=[0,1,2,3,4,5,6,7], DOWN=[7,6,5,4,3,2,1,0];
+
+/* ---------- tabs ---------- */
+document.querySelector(".tabs").addEventListener("click",e=>{
+  const t=e.target.closest(".tab"); if(!t) return;
+  document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x===t));
+  $("practice").hidden=t.dataset.tab!=="practice";
+  $("quiz").hidden=t.dataset.tab!=="quiz";
+  pStop(); qStopSound();
+});
+
+/* ---------- PRACTICE ---------- */
+let pMode="mixolydian";
+const strip=$("strip"), big=$("big"), keyEl=$("key"), goBtn=$("go");
+buildStrip(strip,pMode,UP);
+$("modes").addEventListener("click",e=>{
+  const b=e.target.closest(".mode"); if(!b) return;
+  pMode=b.dataset.mode;
+  document.querySelectorAll("#modes .mode").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  buildStrip(strip,pMode,UP); pStop();
+});
+function pStart(){
+  const r=randomRoot(), m=MODES[pMode];
+  const seq=[...UP,...DOWN].map(i=>({i,label:m.labels[i],midi:r+m.steps[i]}));
+  keyEl.innerHTML=`${m.name} from <b>${NAMES[r%12]}</b>`;
+  goBtn.textContent="Stop"; goBtn.classList.add("stop");
+  playSeq(seq,n=>{ big.textContent=n.label; big.className="big"+(n.i===m.char?" char":""); lightStrip(strip,n.i); }, pFinish);
+}
+function pFinish(){ stopPlayer(); lightStrip(strip,-1); big.className="big rest"; goBtn.textContent="Next"; goBtn.classList.remove("stop"); }
+function pStop(){ pFinish(); big.textContent="1"; keyEl.innerHTML="Press <b>Start</b> to begin"; goBtn.textContent="Start"; }
+goBtn.addEventListener("click",async()=>{ if(player.busy) return pStop(); await withLoading(goBtn); pStart(); });
+
+/* ---------- QUIZ ---------- */
+const qstrip=$("qstrip"), verdict=$("verdict"), qplay=$("qplay"), qagain=$("qagain");
+const answers=[...document.querySelectorAll("#answers .mode")];
+let q=null, right=0, total=0;
+function qStopSound(){ stopPlayer(); if(q) lightStrip(qstrip,-1); }
+function qPlayCurrent(){
+  const m=MODES[q.mode];
+  const seq=q.order.map(i=>({i,midi:q.root+m.steps[i]}));
+  playSeq(seq,n=>{ if(q.revealed) lightStrip(qstrip,n.i); },()=>lightStrip(qstrip,-1));
+}
+function qNew(){
+  const keys=Object.keys(MODES);
+  q={mode:keys[Math.floor(Math.random()*3)], root:randomRoot(), dir:Math.random()<.5?"up":"down", answered:false, revealed:false};
+  q.order=q.dir==="up"?UP:DOWN;
+  answers.forEach(a=>{a.disabled=false;a.classList.remove("right","wrong")});
+  qstrip.hidden=true;
+  verdict.innerHTML=`<div class="d">Listening… pick the mode.</div>`;
+  qplay.textContent="Next"; qagain.hidden=false;
+  qPlayCurrent();
+}
+function reveal(){
+  q.revealed=true; buildStrip(qstrip,q.mode,q.order); qstrip.hidden=false;
+}
+$("answers").addEventListener("click",e=>{
+  const b=e.target.closest(".mode"); if(!b||!q||b.disabled) return;
+  const m=MODES[q.mode], ok=b.dataset.mode===q.mode;
+  const where=`${m.name}, going <b>${q.dir}</b> from <b>${NAMES[q.root%12]}</b>`;
+  if(!q.answered){ q.answered=true; total++; if(ok) right++; $("score").innerHTML=`First try: <b>${right} / ${total}</b>`; }
+  if(ok){
+    b.classList.add("right");
+    verdict.innerHTML=`<div class="v ok">Correct</div><div class="d">${where}</div>`;
+    answers.forEach(a=>a.disabled=a!==b);
+  }else{
+    b.classList.add("wrong"); b.disabled=true;
+    verdict.innerHTML=`<div class="v no">Wrong</div><div class="d">It was ${where}. Play it again and sing the numbers.</div>`;
+  }
+  reveal();
+});
+qplay.addEventListener("click",async()=>{ await withLoading(qplay); qNew(); });
+/* first press loads the sounds; the button says so while it waits */
+async function withLoading(btn){
+  if(loading) return loading;
+  const label=btn.textContent; btn.textContent="Loading sounds…"; btn.disabled=true;
+  await soundsReady();
+  btn.textContent=label; btn.disabled=false;
+}
+qagain.addEventListener("click",()=>{ if(q) qPlayCurrent(); });
+</script>
+</body>
+</html>
