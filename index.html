@@ -81,6 +81,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .score{font-size:14px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .score b{color:var(--fg)}
 .head-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.credit{font-size:12px;color:var(--muted);margin:8px 0 0}
+.credit a{color:inherit}
 @media (max-width:420px){.deg{font-size:15px;padding:8px 0}.strip{gap:4px}}
 </style>
 </head>
@@ -144,6 +146,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
     </div>
     <p class="how" style="margin-top:20px"><b>How to quiz:</b> listen, sing it back in numbers, then pick the mode. If you get it wrong, the right numbers appear. Press <b>Play again</b> and sing along to fix it, then press <b>Next</b>.</p>
   </section>
+
+  <p class="credit">Piano sounds: Fluid R3 GM soundfont by Frank Wen, via <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
 </div>
 
 <script>
@@ -158,10 +162,11 @@ const bpm=$("bpm");
 bpm.addEventListener("input",()=>{$("bpmv").textContent=bpm.value+" bpm"});
 
 /* ---------- sound ----------
-   Real recorded notes from samples/guitar/<Note><Octave>.mp3 (e.g. Bb2.mp3, Db3.mp3).
+   Real recorded piano notes from samples/piano/<Note><Octave>.mp3 (e.g. Bb2.mp3, Db3.mp3),
+   FluidR3_GM via gleitz/midi-js-soundfonts, CC BY 3.0.
    Any note without a file falls back to a synthesized plucked string (Karplus–Strong).
    Everything goes through a light room reverb. */
-const SAMPLE_DIR="samples/guitar/", LOW=45, HIGH=67;          // A2..G4 = every note the app can play
+const SAMPLE_DIR="samples/piano/", LOW=45, HIGH=67;          // A2..G4 = every note the app can play
 const FILE_NAMES=["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
 let ctx=null, out=null, loading=null; const cache={}, samples={};
 function audio(){
