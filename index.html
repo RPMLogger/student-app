@@ -104,6 +104,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .strip.sol .deg{font-family:var(--body);font-weight:600;font-size:15px}
 .strip.dense.sol .deg{font-size:12px}
 @media (max-width:420px){.strip.sol .deg{font-size:13px}.strip.dense.sol .deg{font-size:9.5px;letter-spacing:-.02em}}
+.deg .n,.deg .s,.big .n,.big .s{display:block}
+.deg .s{font:600 12px var(--body);opacity:.7;margin-top:3px}
+.strip.both .deg{padding:8px 0}
+.strip.dense.both .deg .n{font-size:13px}
+.strip.dense.both .deg .s{font-size:10px}
+.big.both .s{font-family:var(--body);font-weight:600;font-size:.34em;margin-top:.12em;opacity:.8}
+@media (max-width:420px){.strip.dense.both .deg .n{font-size:10.5px}.strip.dense.both .deg .s{font-size:9px;letter-spacing:-.02em}}
 .credit{font-size:12px;color:var(--muted);margin:8px 0 0}
 .credit a{color:inherit}
 @media (max-width:420px){.deg{font-size:15px;padding:8px 0}.strip{gap:4px}.strip.dense{gap:2px}.strip.dense .deg{font-size:11px;padding:8px 0;border-radius:6px}}
@@ -138,9 +145,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 
   <div class="tempo">
     <span class="label">Sing</span>
-    <div class="seg" id="sing" role="group" aria-label="Sing" style="grid-template-columns:repeat(2,1fr)">
-      <button data-sing="num" aria-pressed="false">Numbers 1 2 3</button>
-      <button data-sing="sol" aria-pressed="false">Solfège do re mi</button>
+    <div class="seg" id="sing" role="group" aria-label="Sing" >
+      <button data-sing="num" aria-pressed="false">Numbers</button>
+      <button data-sing="sol" aria-pressed="false">Solfège</button>
+      <button data-sing="both" aria-pressed="false">Both</button>
     </div>
   </div>
 
@@ -305,25 +313,34 @@ function stopPlayer(){ clearInterval(player.timer); cancelAnimationFrame(player.
 /* ---------- what to sing: numbers, or movable-do solfège (do = the root, also in minor) ----------
    Each number has its syllable. Only the chromatic scale changes with direction:
    up do di re ri mi fa fi so si la te ti do, down do ti te la le so se fa mi me re ra do. */
-const SYL={"1":"do","♭2":"ra","2":"re","♯2":"ri","♭3":"me","3":"mi","4":"fa","♯4":"fi","♭5":"se",
+const SYL={"1":"do","♯1":"di","♭2":"ra","2":"re","♯2":"ri","♭3":"me","3":"mi","4":"fa","♯4":"fi","♭5":"se",
            "5":"so","♯5":"si","♭6":"le","6":"la","♭7":"te","7":"ti","8":"do"};
-const SYL_UP={"♭2":"di","♭3":"ri","♭6":"si"};              // chromatic going up (♯4 is fi, ♭7 stays te)
-const SYL_DOWN={"♯4":"se"};                                  // chromatic going down
-let sing=store.get("sing","num"); if(!["num","sol"].includes(sing)) sing="num";
+const CHROM_UP={"♭2":"♯1","♭3":"♯2","♭6":"♯5"};             // chromatic going up uses sharps (♭7 stays, te)
+const CHROM_DOWN={"♯4":"♭5"};                                 // chromatic going down uses flats
+let sing=store.get("sing2","both"); if(!["num","sol","both"].includes(sing)) sing="both";
+function num(m,i,goingDown){
+  const l=m.labels[i];
+  return (m.id==="chromatic" && (goingDown?CHROM_DOWN:CHROM_UP)[l]) || l;
+}
+function syl(m,i,goingDown){ const l=num(m,i,goingDown); return SYL[l]||l; }
+/* HTML for one note: the number, the syllable, or Both (number with its syllable under it) */
 function lab(m,i,goingDown){
-  const l=m.labels[i]; if(sing==="num") return l;
-  return (m.id==="chromatic" && (goingDown?SYL_DOWN:SYL_UP)[l]) || SYL[l] || l;
+  if(sing==="num") return num(m,i,goingDown);
+  if(sing==="sol") return syl(m,i,goingDown);
+  return `<span class="n">${num(m,i,goingDown)}</span><span class="s">${syl(m,i,goingDown)}</span>`;
 }
 function showSing(){
   document.querySelectorAll("#sing button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.sing===sing));
-  document.querySelectorAll(".unit").forEach(e=>e.textContent=sing==="sol"?"syllable":"number");
-  document.querySelectorAll(".units").forEach(e=>e.textContent=sing==="sol"?"syllables":"numbers");
-  document.querySelectorAll(".eg").forEach(e=>e.textContent=sing==="sol"?"do re mi fa so la te do":"1 2 3 4 5 6 ♭7 8");
+  const t={num:["number","numbers","1 2 3 4 5 6 ♭7 8"],sol:["syllable","syllables","do re mi fa so la te do"],
+           both:["number or syllable","numbers and syllables","1 2 3 4 5 6 ♭7 8, or do re mi fa so la te do,"]}[sing];
+  document.querySelectorAll(".unit").forEach(e=>e.textContent=t[0]);
+  document.querySelectorAll(".units").forEach(e=>e.textContent=t[1]);
+  document.querySelectorAll(".eg").forEach(e=>e.textContent=t[2]);
 }
 function buildStrip(el,mode,order,goingDown){
   const m=MODES[mode];
   el.style.setProperty("--n",order.length); el.classList.toggle("dense",order.length>8);
-  el.classList.toggle("sol",sing==="sol");
+  el.classList.toggle("sol",sing==="sol"); el.classList.toggle("both",sing==="both");
   el.innerHTML=order.map(i=>`<div class="deg${m.chars.includes(i)?" char":""}" data-i="${i}">${lab(m,i,goingDown)}</div>`).join("");
 }
 function lightStrip(el,i){ el.querySelectorAll(".deg").forEach(d=>d.classList.toggle("on",+d.dataset.i===i)); }
@@ -331,7 +348,7 @@ const up=m=>m.labels.map((_,i)=>i), down=m=>up(m).reverse();
 /* direction (Up / Down / Up & down), shared by Practice and Quiz, remembered */
 let dir=store.get("dir","both"); if(!["up","down","both"].includes(dir)) dir="both";
 const DIR_WORDS={up:"up",down:"down",both:"up and down"};
-const orderFor=m=>dir==="up"?up(m):dir==="down"?down(m):[...up(m),...down(m).slice(1)];
+const orderFor=m=>dir==="up"?up(m):dir==="down"?down(m):[...up(m),...down(m)];
 const stripOrder=(m,d)=>d==="down"?down(m):up(m);      // the number strip shows each note once
 function showDir(){ document.querySelectorAll("#dir button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.dir===dir)); }
 showDir();
@@ -343,7 +360,7 @@ $("dir").addEventListener("click",e=>{
 showSing();
 $("sing").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b) return;
-  sing=b.dataset.sing; store.set("sing",sing); showSing();
+  sing=b.dataset.sing; store.set("sing2",sing); showSing();
   pStop(); buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down");
   if(q&&q.revealed) buildStrip(qstrip,q.mode,stripOrder(MODES[q.mode],q.dir),q.dir==="down");
 });
@@ -379,10 +396,10 @@ function pStart(){
   const seq=orderFor(m).map((i,k)=>{ const gd=dir==="down"||(dir==="both"&&k>=n); return {i,label:lab(m,i,gd),midi:r+m.steps[i]}; });
   keyEl.innerHTML=`${m.name} from <b>${NAMES[r%12]}</b>`;
   goBtn.textContent="Stop"; goBtn.classList.add("stop");
-  playSeq(seq,n=>{ big.textContent=n.label; big.className="big"+(m.chars.includes(n.i)?" char":""); lightStrip(strip,n.i); }, pFinish);
+  playSeq(seq,n=>{ big.innerHTML=n.label; big.className="big"+(sing==="both"?" both":"")+(m.chars.includes(n.i)?" char":""); lightStrip(strip,n.i); }, pFinish);
 }
-function pFinish(){ stopPlayer(); lightStrip(strip,-1); big.className="big rest"; goBtn.textContent="Next"; goBtn.classList.remove("stop"); }
-function pStop(){ pFinish(); big.textContent=lab(MODES[pMode],orderFor(MODES[pMode])[0],dir==="down"); keyEl.innerHTML="Press <b>Start</b> to begin"; goBtn.textContent="Start"; }
+function pFinish(){ stopPlayer(); lightStrip(strip,-1); big.className="big rest"+(sing==="both"?" both":""); goBtn.textContent="Next"; goBtn.classList.remove("stop"); }
+function pStop(){ pFinish(); big.className="big rest"+(sing==="both"?" both":""); big.innerHTML=lab(MODES[pMode],orderFor(MODES[pMode])[0],dir==="down"); keyEl.innerHTML="Press <b>Start</b> to begin"; goBtn.textContent="Start"; }
 goBtn.addEventListener("click",async()=>{ if(player.busy) return pStop(); await withLoading(goBtn); pStart(); });
 pStop();
 
