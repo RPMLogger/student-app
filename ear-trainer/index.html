@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scale Ear Trainer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#a3342c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ear Trainer">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-size:14px}
+/* Layout: one centred column — tabs (Practice / Quiz), shared tempo, one card per step */
+:root{
+  --bg:#f5f3f2; --surface:#ffffff; --fg:#1f1b1a; --muted:#6e6663; --line:#e3dedc;
+  --accent:oklch(0.5 0.15 29); --on-accent:#fff;
+  --good:oklch(0.52 0.12 150); --bad:oklch(0.5 0.15 29);
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#171413; --surface:#211d1c; --fg:#efe9e7; --muted:#a59c99; --line:#36302e;
+  --accent:oklch(0.62 0.16 29); --on-accent:#fff; --good:oklch(0.7 0.14 150); --bad:oklch(0.66 0.16 29); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#171413; --surface:#211d1c; --fg:#efe9e7; --muted:#a59c99; --line:#36302e;
+  --accent:oklch(0.62 0.16 29); --on-accent:#fff; --good:oklch(0.7 0.14 150); --bad:oklch(0.66 0.16 29); color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1{font-family:var(--display);font-weight:700;font-size:26px;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 0;line-height:1.5}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
+.tab{font:600 15px var(--body);background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:10px 14px;cursor:pointer;margin-bottom:-1px}
+.tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:22px}
+.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.groups{display:flex;flex-direction:column;gap:16px}
+.group-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.group-h .label{margin:0}
+.link{font:500 12px var(--body);background:none;border:0;padding:2px 0;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.link:hover{color:var(--fg)}
+.pick{font:500 13px var(--body);padding:8px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;text-align:center}
+.pick[aria-pressed="true"]{border-color:var(--fg);color:var(--fg);background:var(--bg)}
+.pick[aria-pressed="true"]::before{content:"✓ ";color:var(--accent)}
+.pool summary{cursor:pointer;font-size:14px;color:var(--muted);list-style:none;display:flex;justify-content:space-between;gap:8px}
+.pool summary::-webkit-details-marker{display:none}
+.pool summary b{color:var(--fg)}
+.pool summary::after{content:"Change ▾";color:var(--fg);font-weight:600;white-space:nowrap}
+.pool[open] summary::after{content:"Done ▴"}
+.pool[open] summary{margin-bottom:16px}
+.pool .modes{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.mode{font:600 15px var(--body);padding:12px 8px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+.mode small{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:3px}
+.mode[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.mode[aria-pressed="true"] small{color:var(--on-accent);opacity:.85}
+.mode:hover:where(:not([aria-pressed="true"]):not(:disabled)){border-color:var(--accent)}
+.mode:disabled{opacity:.45;cursor:default}
+.mode.right{border:2px solid var(--good);color:var(--good)}
+.mode.wrong{border:2px solid var(--bad);color:var(--bad);text-decoration:line-through}
+.stage{text-align:center;display:flex;flex-direction:column;gap:6px;padding:8px 0}
+.key{color:var(--muted);font-size:14px;min-height:20px}
+.key b{color:var(--fg)}
+.big{font-family:var(--display);font-weight:700;font-size:min(34vw,140px);line-height:1;font-variant-numeric:tabular-nums;transition:color .1s}
+.big.char{color:var(--accent)}
+.big.rest{color:var(--line)}
+.strip{display:grid;grid-template-columns:repeat(var(--n,8),1fr);gap:6px}
+.strip.dense{gap:3px}
+.strip.dense .deg{font-size:14px;padding:10px 0}
+.deg{font-family:var(--display);font-weight:500;font-size:18px;text-align:center;padding:10px 0;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-variant-numeric:tabular-nums;transition:background .08s,color .08s}
+.deg.char{color:var(--accent);border-color:var(--accent)}
+.deg.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.deg.on.char{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.go{font:600 16px var(--body);padding:12px 24px;border-radius:10px;border:0;background:var(--accent);color:var(--on-accent);cursor:pointer;min-width:120px}
+.go.stop{background:var(--fg);color:var(--bg)}
+.ghost{font:600 16px var(--body);padding:11px 20px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+.ghost:hover{border-color:var(--accent)}
+.tempo{display:flex;flex-direction:column;gap:6px}
+.tempo-row{display:flex;justify-content:space-between;font-size:14px}
+.tempo-row b{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.how{color:var(--muted);font-size:14px;line-height:1.6;margin:0}
+.how b{color:var(--fg)}
+.verdict{text-align:center;min-height:64px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.verdict .v{font-family:var(--display);font-weight:700;font-size:34px}
+.verdict .v.ok{color:var(--good)}
+.verdict .v.no{color:var(--bad)}
+.verdict .d{color:var(--muted);font-size:14px}
+.verdict .d b{color:var(--fg)}
+.score{font-size:14px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.score b{color:var(--fg)}
+.head-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;background:var(--surface)}
+.seg button{font:600 14px var(--body);padding:9px 4px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.strip.sol .deg{font-family:var(--body);font-weight:600;font-size:15px}
+.strip.dense.sol .deg{font-size:12px}
+@media (max-width:420px){.strip.sol .deg{font-size:13px}.strip.dense.sol .deg{font-size:9.5px;letter-spacing:-.02em}}
+.deg .n,.deg .s,.big .n,.big .s{display:block}
+.deg .s{font:600 12px var(--body);opacity:.7;margin-top:3px}
+.strip.both .deg{padding:8px 0}
+.strip.dense.both .deg .n{font-size:13px}
+.strip.dense.both .deg .s{font-size:10px}
+.big.both .s{font-family:var(--body);font-weight:600;font-size:.34em;margin-top:.12em;opacity:.8}
+@media (max-width:420px){.strip.dense.both .deg .n{font-size:10.5px}.strip.dense.both .deg .s{font-size:9px;letter-spacing:-.02em}}
+.credit{font-size:12px;color:var(--muted);margin:8px 0 0}
+.credit a{color:inherit}
+@media (max-width:420px){.deg{font-size:15px;padding:8px 0}.strip{gap:4px}.strip.dense{gap:2px}.strip.dense .deg{font-size:11px;padding:8px 0;border-radius:6px}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Scale Ear Trainer</h1>
+    <p class="sub">Learn the sound of every mode of the major scale, harmonic and melodic minor, the pentatonics and blues scales, then test yourself.</p>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" id="t-practice" role="tab" aria-selected="true" data-tab="practice">1 · Practice</button>
+    <button class="tab" id="t-quiz" role="tab" aria-selected="false" data-tab="quiz">2 · Quiz</button>
+  </div>
+
+  <div class="tempo">
+    <div class="tempo-row"><span class="label">Tempo</span><b id="bpmv">80 bpm</b></div>
+    <input type="range" id="bpm" min="40" max="160" step="2" value="80" aria-label="Tempo">
+  </div>
+
+  <div class="tempo">
+    <span class="label">Direction</span>
+    <div class="seg" id="dir" role="group" aria-label="Direction">
+      <button data-dir="up" aria-pressed="false">Up ↑</button>
+      <button data-dir="down" aria-pressed="false">Down ↓</button>
+      <button data-dir="both" aria-pressed="false">Up &amp; down ↕</button>
+    </div>
+  </div>
+
+  <div class="tempo">
+    <span class="label">Sing</span>
+    <div class="seg" id="sing" role="group" aria-label="Sing" >
+      <button data-sing="num" aria-pressed="false">Numbers</button>
+      <button data-sing="sol" aria-pressed="false">Solfège</button>
+      <button data-sing="both" aria-pressed="false">Both</button>
+    </div>
+  </div>
+
+  <!-- PRACTICE -->
+  <section id="practice">
+    <div class="card">
+      <div class="groups" id="modes"></div>
+      <div class="stage">
+        <div class="key" id="key">Press <b>Start</b> to begin</div>
+        <div class="big rest" id="big">1</div>
+      </div>
+      <div class="strip" id="strip"></div>
+      <div class="controls"><button class="go" id="go">Start</button></div>
+    </div>
+    <p class="how" style="margin-top:20px"><b>How to practise:</b> sing each <span class="unit">number</span> as it lights up (<span class="eg">1 2 3 4 5 6 ♭7 8</span> for Mixolydian). The red <span class="units">numbers</span> are the notes that give the scale its sound, so lean into them. Press <b>Next</b> for a new random key. Stay on one scale until the <span class="units">numbers</span> come easily, then move on to the next.</p>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz" hidden>
+    <div class="card">
+      <details class="pool" id="pool">
+        <summary><span>Quiz on <b id="poolsum"></b></span></summary>
+        <div class="groups" id="poolgroups"></div>
+      </details>
+      <div class="head-row">
+        <div class="label">Which scale was it?</div>
+        <div class="score" id="score">First try: <b>0 / 0</b></div>
+      </div>
+      <div class="verdict" id="verdict"><div class="d">Press <b>Play</b> to hear a scale. It starts from a random note.</div></div>
+      <div class="modes" id="answers"></div>
+      <div class="strip" id="qstrip" hidden></div>
+      <div class="controls">
+        <button class="go" id="qplay">Play</button>
+        <button class="ghost" id="qagain" hidden>Play again</button>
+      </div>
+    </div>
+    <p class="how" style="margin-top:20px"><b>How to quiz:</b> choose which scales to be quizzed on, listen, sing it back in <span class="units">numbers</span>, then pick the scale. If you get it wrong, the right <span class="units">numbers</span> appear. Press <b>Play again</b> and sing along to fix it, then press <b>Next</b>.</p>
+  </section>
+
+  <p class="credit">Piano sounds: Fluid R3 GM soundfont by Frank Wen, via <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
+</div>
+
+<script>
+/* ---------- scales ----------
+   Each scale: its numbers as sung, one octave up to 8. "char" = the numbers that give it its sound (shown red).
+   Grouped as they appear on screen. Add a scale here and it shows up in Practice and the Quiz. */
+const GROUPS=[
+  {id:"major", name:"Modes of the major scale", scales:[
+    {id:"ionian",     name:"Ionian",     hint:"major · 7",     f:"1 2 3 4 5 6 7",       char:["7"]},
+    {id:"dorian",     name:"Dorian",     hint:"♭3 · 6",        f:"1 2 ♭3 4 5 6 ♭7",     char:["6"]},
+    {id:"phrygian",   name:"Phrygian",   hint:"♭2",            f:"1 ♭2 ♭3 4 5 ♭6 ♭7",   char:["♭2"]},
+    {id:"lydian",     name:"Lydian",     hint:"♯4",            f:"1 2 3 ♯4 5 6 7",      char:["♯4"]},
+    {id:"mixolydian", name:"Mixolydian", hint:"♭7",            f:"1 2 3 4 5 6 ♭7",      char:["♭7"]},
+    {id:"aeolian",    name:"Aeolian",    hint:"natural minor · ♭6", f:"1 2 ♭3 4 5 ♭6 ♭7", char:["♭6"]},
+    {id:"locrian",    name:"Locrian",    hint:"♭2 · ♭5",       f:"1 ♭2 ♭3 4 ♭5 ♭6 ♭7",  char:["♭2","♭5"]}]},
+  {id:"harmonic", name:"Harmonic minor", scales:[
+    {id:"harmonic",   name:"Harmonic minor",     hint:"♭6 · 7",            f:"1 2 ♭3 4 5 ♭6 7",  char:["♭6","7"]},
+    {id:"mixob9b13",  name:"Mixolydian ♭9 ♭13",  hint:"5th mode · ♭2 · ♭6", f:"1 ♭2 3 4 5 ♭6 ♭7", char:["♭2","♭6"]}]},
+  {id:"melodic", name:"Melodic minor", scales:[
+    {id:"melodic",    name:"Melodic minor",  hint:"♭3 · 6 · 7",    f:"1 2 ♭3 4 5 6 7",      char:["6","7"]},
+    {id:"mixob13",    name:"Mixolydian ♭13", hint:"5th mode · ♭6", f:"1 2 3 4 5 ♭6 ♭7",     char:["♭6"]}]},
+  {id:"penta", name:"Pentatonic & blues", scales:[
+    {id:"minpent",    name:"Minor pentatonic", hint:"5 notes",  f:"1 ♭3 4 5 ♭7",         char:[]},
+    {id:"minblues",   name:"Minor blues",      hint:"♭5",       f:"1 ♭3 4 ♭5 5 ♭7",      char:["♭5"]},
+    {id:"majpent",    name:"Major pentatonic", hint:"5 notes",  f:"1 2 3 5 6",           char:[]},
+    {id:"majblues",   name:"Major blues",      hint:"♭3",       f:"1 2 ♭3 3 5 6",        char:["♭3"]}]},
+  {id:"symmetric", name:"Chromatic & whole tone", scales:[
+    {id:"chromatic",  name:"Chromatic",  hint:"all 12 notes", f:"1 ♭2 2 ♭3 3 4 ♯4 5 ♭6 6 ♭7 7", char:[]},
+    {id:"wholetone",  name:"Whole tone", hint:"whole steps",  f:"1 2 3 ♯4 ♯5 ♭7",      char:["♯4","♯5"]}]}
+];
+const SEMI={"1":0,"♭2":1,"2":2,"♯2":3,"♭3":3,"3":4,"4":5,"♯4":6,"♭5":6,"5":7,"♯5":8,"♭6":8,"6":9,"♭7":10,"7":11,"8":12};
+const MODES={};
+GROUPS.forEach(g=>g.scales.forEach(sc=>{
+  const labels=[...sc.f.split(" "),"8"];
+  MODES[sc.id]={...sc,group:g.id,labels,steps:labels.map(l=>SEMI[l]),
+    chars:labels.map((l,i)=>sc.char.includes(l)?i:-1).filter(i=>i>=0)};
+}));
+const store={get(k,d){try{const v=localStorage.getItem("et."+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+             set(k,v){try{localStorage.setItem("et."+k,JSON.stringify(v))}catch(e){}}};
+const NAMES=["C","D♭","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
+const $=id=>document.getElementById(id);
+const bpm=$("bpm");
+bpm.addEventListener("input",()=>{$("bpmv").textContent=bpm.value+" bpm"});
+
+/* ---------- sound ----------
+   Real recorded piano notes from samples/piano/<Note><Octave>.mp3 (e.g. Bb2.mp3, Db3.mp3),
+   FluidR3_GM via gleitz/midi-js-soundfonts, CC BY 3.0.
+   Any note without a file falls back to a synthesized plucked string (Karplus–Strong).
+   Everything goes through a light room reverb. */
+const SAMPLE_DIR="../samples/piano/", LOW=45, HIGH=67;          // A2..G4 = every note the app can play
+const FILE_NAMES=["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+let ctx=null, out=null, loading=null; const cache={}, samples={};
+function audio(){
+  if(!ctx){
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    out=ctx.createGain(); out.gain.value=0.9;
+    const verb=ctx.createConvolver(), wet=ctx.createGain(); wet.gain.value=0.22;
+    const len=Math.floor(ctx.sampleRate*1.8), ir=ctx.createBuffer(2,len,ctx.sampleRate);
+    for(let c=0;c<2;c++){ const d=ir.getChannelData(c); for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3); }
+    verb.buffer=ir;
+    out.connect(ctx.destination); out.connect(verb).connect(wet).connect(ctx.destination);
+  }
+  ctx.resume(); return ctx;
+}
+function soundsReady(){                                       // load once; give up after 5 s and use the synth
+  audio();
+  if(!loading){
+    const jobs=[];
+    for(let m=LOW;m<=HIGH;m++){
+      const url=SAMPLE_DIR+FILE_NAMES[m%12]+(Math.floor(m/12)-1)+".mp3";
+      jobs.push(fetch(url).then(r=>r.ok?r.arrayBuffer():null)
+        .then(b=>b&&new Promise((res,rej)=>ctx.decodeAudioData(b,res,rej)))
+        .then(buf=>{ if(buf) samples[m]=buf; }).catch(()=>{}));
+    }
+    loading=Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,5000))]);
+  }
+  return loading;
+}
+function pluck(midi){
+  if(cache[midi]) return cache[midi];
+  const sr=ctx.sampleRate, f=440*Math.pow(2,(midi-69)/12), len=Math.floor(sr*1.6);
+  const buf=ctx.createBuffer(1,len,sr), d=buf.getChannelData(0), N=Math.round(sr/f);
+  const ring=new Float32Array(N); for(let i=0;i<N;i++) ring[i]=Math.random()*2-1;
+  let p=0;
+  for(let i=0;i<len;i++){ const n=(p+1)%N, v=(ring[p]+ring[n])*0.5*0.996; d[i]=ring[p]; ring[p]=v; p=n; }
+  return cache[midi]=buf;
+}
+function play(midi,t){
+  const s=ctx.createBufferSource(), real=samples[midi];
+  s.buffer=real||pluck(midi);
+  const g=ctx.createGain(); g.gain.setValueAtTime(real?0.8:0.5,t); g.gain.setTargetAtTime(0,t+1.4,0.12);
+  s.connect(g).connect(out); s.start(t); s.stop(t+2.2);
+}
+let lastRoot=-1;
+function randomRoot(){ let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); return lastRoot=r; } // A2–G3
+
+/* ---------- shared player: plays notes, tempo read live, calls back on each note + at end ---------- */
+const player={timer:0,raf:0,events:[],seq:[],idx:0,next:0,onNote:null,onEnd:null,busy:false};
+function playSeq(seq,onNote,onEnd){
+  stopPlayer(); audio();
+  Object.assign(player,{seq,idx:0,events:[],next:ctx.currentTime+0.1,onNote,onEnd,busy:true});
+  const sched=()=>{
+    const beat=60/+bpm.value;
+    while(player.next<ctx.currentTime+0.12){
+      if(player.idx>=player.seq.length){ player.events.push({t:player.next,end:true}); clearInterval(player.timer); return; }
+      const n=player.seq[player.idx++]; play(n.midi,player.next);
+      player.events.push({t:player.next,n}); player.next+=beat;
+    }
+  };
+  const draw=()=>{
+    while(player.events.length && player.events[0].t<=ctx.currentTime){
+      const e=player.events.shift();
+      if(e.end){ player.busy=false; cancelAnimationFrame(player.raf); player.onEnd&&player.onEnd(); return; }
+      player.onNote&&player.onNote(e.n);
+    }
+    player.raf=requestAnimationFrame(draw);
+  };
+  player.timer=setInterval(sched,25); sched(); player.raf=requestAnimationFrame(draw);
+}
+function stopPlayer(){ clearInterval(player.timer); cancelAnimationFrame(player.raf); player.events=[]; player.busy=false; }
+
+/* ---------- what to sing: numbers, or movable-do solfège (do = the root, also in minor) ----------
+   Each number has its syllable. Only the chromatic scale changes with direction:
+   up do di re ri mi fa fi so si la te ti do, down do ti te la le so se fa mi me re ra do. */
+const SYL={"1":"do","♯1":"di","♭2":"ra","2":"re","♯2":"ri","♭3":"me","3":"mi","4":"fa","♯4":"fi","♭5":"se",
+           "5":"so","♯5":"si","♭6":"le","6":"la","♭7":"te","7":"ti","8":"do"};
+const CHROM_UP={"♭2":"♯1","♭3":"♯2","♭6":"♯5"};             // chromatic going up uses sharps (♭7 stays, te)
+const CHROM_DOWN={"♯4":"♭5"};                                 // chromatic going down uses flats
+let sing=store.get("sing2","both"); if(!["num","sol","both"].includes(sing)) sing="both";
+function num(m,i,goingDown){
+  const l=m.labels[i];
+  return (m.id==="chromatic" && (goingDown?CHROM_DOWN:CHROM_UP)[l]) || l;
+}
+function syl(m,i,goingDown){ const l=num(m,i,goingDown); return SYL[l]||l; }
+/* HTML for one note: the number, the syllable, or Both (number with its syllable under it) */
+function lab(m,i,goingDown){
+  if(sing==="num") return num(m,i,goingDown);
+  if(sing==="sol") return syl(m,i,goingDown);
+  return `<span class="n">${num(m,i,goingDown)}</span><span class="s">${syl(m,i,goingDown)}</span>`;
+}
+function showSing(){
+  document.querySelectorAll("#sing button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.sing===sing));
+  const t={num:["number","numbers","1 2 3 4 5 6 ♭7 8"],sol:["syllable","syllables","do re mi fa so la te do"],
+           both:["number or syllable","numbers and syllables","1 2 3 4 5 6 ♭7 8, or do re mi fa so la te do,"]}[sing];
+  document.querySelectorAll(".unit").forEach(e=>e.textContent=t[0]);
+  document.querySelectorAll(".units").forEach(e=>e.textContent=t[1]);
+  document.querySelectorAll(".eg").forEach(e=>e.textContent=t[2]);
+}
+function buildStrip(el,mode,order,goingDown){
+  const m=MODES[mode];
+  el.style.setProperty("--n",order.length); el.classList.toggle("dense",order.length>8);
+  el.classList.toggle("sol",sing==="sol"); el.classList.toggle("both",sing==="both");
+  el.innerHTML=order.map(i=>`<div class="deg${m.chars.includes(i)?" char":""}" data-i="${i}">${lab(m,i,goingDown)}</div>`).join("");
+}
+function lightStrip(el,i){ el.querySelectorAll(".deg").forEach(d=>d.classList.toggle("on",+d.dataset.i===i)); }
+const up=m=>m.labels.map((_,i)=>i), down=m=>up(m).reverse();
+/* direction (Up / Down / Up & down), shared by Practice and Quiz, remembered */
+let dir=store.get("dir","both"); if(!["up","down","both"].includes(dir)) dir="both";
+const DIR_WORDS={up:"up",down:"down",both:"up and down"};
+const orderFor=m=>dir==="up"?up(m):dir==="down"?down(m):[...up(m),...down(m)];
+const stripOrder=(m,d)=>d==="down"?down(m):up(m);      // the number strip shows each note once
+function showDir(){ document.querySelectorAll("#dir button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.dir===dir)); }
+showDir();
+$("dir").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  dir=b.dataset.dir; store.set("dir",dir); showDir();
+  if(typeof pStop==="function"){ pStop(); buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down"); qReset(); }
+});
+showSing();
+$("sing").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  sing=b.dataset.sing; store.set("sing2",sing); showSing();
+  pStop(); buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down");
+  if(q&&q.revealed) buildStrip(qstrip,q.mode,stripOrder(MODES[q.mode],q.dir),q.dir==="down");
+});
+/* grouped buttons: one heading per family, one button per scale */
+function groupsHtml(btn,extra){
+  return GROUPS.map(g=>`<div><div class="group-h"><div class="label">${g.name}</div>${extra?extra(g):""}</div>
+    <div class="modes">${g.scales.map(btn).join("")}</div></div>`).join("");
+}
+
+/* ---------- tabs ---------- */
+document.querySelector(".tabs").addEventListener("click",e=>{
+  const t=e.target.closest(".tab"); if(!t) return;
+  document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x===t));
+  $("practice").hidden=t.dataset.tab!=="practice";
+  $("quiz").hidden=t.dataset.tab!=="quiz";
+  pStop(); qStopSound();
+});
+
+/* ---------- PRACTICE ---------- */
+let pMode=store.get("scale","mixolydian"); if(!MODES[pMode]) pMode="mixolydian";
+const strip=$("strip"), big=$("big"), keyEl=$("key"), goBtn=$("go");
+$("modes").innerHTML=groupsHtml(sc=>`<button class="mode" data-mode="${sc.id}" aria-pressed="${sc.id===pMode}">${sc.name}<small>${sc.hint}</small></button>`);
+buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down");
+$("modes").addEventListener("click",e=>{
+  const b=e.target.closest(".mode"); if(!b) return;
+  pMode=b.dataset.mode; store.set("scale",pMode);
+  document.querySelectorAll("#modes .mode").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down"); pStop();
+});
+function pStart(){
+  const r=randomRoot(), m=MODES[pMode];
+  const n=m.labels.length;   // in Up & down, the notes after the top one are going down
+  const seq=orderFor(m).map((i,k)=>{ const gd=dir==="down"||(dir==="both"&&k>=n); return {i,label:lab(m,i,gd),midi:r+m.steps[i]}; });
+  keyEl.innerHTML=`${m.name} from <b>${NAMES[r%12]}</b>`;
+  goBtn.textContent="Stop"; goBtn.classList.add("stop");
+  playSeq(seq,n=>{ big.innerHTML=n.label; big.className="big"+(sing==="both"?" both":"")+(m.chars.includes(n.i)?" char":""); lightStrip(strip,n.i); }, pFinish);
+}
+function pFinish(){ stopPlayer(); lightStrip(strip,-1); big.className="big rest"+(sing==="both"?" both":""); goBtn.textContent="Next"; goBtn.classList.remove("stop"); }
+function pStop(){ pFinish(); big.className="big rest"+(sing==="both"?" both":""); big.innerHTML=lab(MODES[pMode],orderFor(MODES[pMode])[0],dir==="down"); keyEl.innerHTML="Press <b>Start</b> to begin"; goBtn.textContent="Start"; }
+goBtn.addEventListener("click",async()=>{ if(player.busy) return pStop(); await withLoading(goBtn); pStart(); });
+pStop();
+
+/* ---------- QUIZ ---------- */
+const qstrip=$("qstrip"), verdict=$("verdict"), qplay=$("qplay"), qagain=$("qagain"), ans=$("answers");
+const ALL=Object.keys(MODES);
+let pool=store.get("pool",GROUPS[0].scales.map(sc=>sc.id)).filter(id=>MODES[id]);
+if(pool.length<2) pool=GROUPS[0].scales.map(sc=>sc.id);
+let q=null, right=0, total=0;
+const pg=$("poolgroups");
+pg.innerHTML=groupsHtml(sc=>`<button class="pick" data-id="${sc.id}" aria-pressed="false">${sc.name}</button>`,
+  g=>`<button class="link" data-group="${g.id}">All / none</button>`);
+function poolChanged(){
+  pool=ALL.filter(id=>pool.includes(id)); store.set("pool",pool);
+  pg.querySelectorAll(".pick").forEach(b=>b.setAttribute("aria-pressed",pool.includes(b.dataset.id)));
+  $("poolsum").textContent=pool.length===ALL.length?"all "+ALL.length+" scales":
+    pool.length<=3?pool.map(id=>MODES[id].name).join(", "):pool.length+" scales";
+  ans.innerHTML=pool.map(id=>`<button class="mode" data-mode="${id}" disabled>${MODES[id].name}</button>`).join("");
+  qReset();
+}
+pg.addEventListener("click",e=>{
+  const b=e.target.closest(".pick"), g=e.target.closest(".link");
+  if(b){ const id=b.dataset.id;
+    if(pool.includes(id)){ if(pool.length<=2){ $("poolsum").textContent="at least 2 scales"; return; } pool=pool.filter(x=>x!==id); }
+    else pool.push(id);
+  }else if(g){
+    const ids=GROUPS.find(x=>x.id===g.dataset.group).scales.map(sc=>sc.id);
+    const allOn=ids.every(id=>pool.includes(id)), rest=pool.filter(id=>!ids.includes(id));
+    if(allOn){ if(rest.length<2){ $("poolsum").textContent="at least 2 scales"; return; } pool=rest; }
+    else pool=[...rest,...ids];
+  }else return;
+  poolChanged();
+});
+function qReset(){
+  qStopSound(); q=null; qstrip.hidden=true; qagain.hidden=true; qplay.textContent="Play";
+  verdict.innerHTML=`<div class="d">Press <b>Play</b> to hear a scale. It starts from a random note.</div>`;
+}
+function qStopSound(){ stopPlayer(); if(q) lightStrip(qstrip,-1); }
+function qPlayCurrent(){
+  const m=MODES[q.mode];
+  const seq=q.order.map(i=>({i,midi:q.root+m.steps[i]}));
+  playSeq(seq,n=>{ if(q.revealed) lightStrip(qstrip,n.i); },()=>lightStrip(qstrip,-1));
+}
+let lastMode=null;
+function qNew(){
+  $("pool").open=false;
+  let mode; do{ mode=pool[Math.floor(Math.random()*pool.length)]; }while(mode===lastMode && pool.length>2);
+  lastMode=mode;
+  q={mode, root:randomRoot(), dir, answered:false, revealed:false};
+  q.order=orderFor(MODES[mode]);
+  ans.querySelectorAll(".mode").forEach(a=>{a.disabled=false;a.classList.remove("right","wrong")});
+  qstrip.hidden=true;
+  verdict.innerHTML=`<div class="d">Listening… pick the scale.</div>`;
+  qplay.textContent="Next"; qagain.hidden=false;
+  qPlayCurrent();
+}
+function reveal(){
+  q.revealed=true; buildStrip(qstrip,q.mode,stripOrder(MODES[q.mode],q.dir),q.dir==="down"); qstrip.hidden=false;
+}
+ans.addEventListener("click",e=>{
+  const b=e.target.closest(".mode"); if(!b||!q||b.disabled) return;
+  const m=MODES[q.mode], ok=b.dataset.mode===q.mode;
+  const where=`${m.name}, going <b>${DIR_WORDS[q.dir]}</b> from <b>${NAMES[q.root%12]}</b>`;
+  if(!q.answered){ q.answered=true; total++; if(ok) right++; $("score").innerHTML=`First try: <b>${right} / ${total}</b>`; }
+  if(ok){
+    b.classList.add("right");
+    verdict.innerHTML=`<div class="v ok">Correct</div><div class="d">${where}</div>`;
+    ans.querySelectorAll(".mode").forEach(a=>a.disabled=a!==b);
+  }else{
+    b.classList.add("wrong"); b.disabled=true;
+    verdict.innerHTML=`<div class="v no">Wrong</div><div class="d">It was ${where}. Play it again and sing along.</div>`;
+  }
+  reveal();
+});
+qplay.addEventListener("click",async()=>{ await withLoading(qplay); qNew(); });
+poolChanged();
+/* first press loads the sounds; the button says so while it waits */
+async function withLoading(btn){
+  if(loading) return loading;
+  const label=btn.textContent; btn.textContent="Loading sounds…"; btn.disabled=true;
+  await soundsReady();
+  btn.textContent=label; btn.disabled=false;
+}
+qagain.addEventListener("click",()=>{ if(q) qPlayCurrent(); });
+</script>
+</body>
+</html>
