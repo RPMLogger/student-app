@@ -312,10 +312,10 @@ function stopPlayer(){ clearInterval(player.timer); cancelAnimationFrame(player.
 
 /* ---------- what to sing: numbers, or movable-do solfège (do = the root, also in minor) ----------
    Each number has its syllable. Only the chromatic scale changes with direction:
-   up do di re ri mi fa fi so si la te ti do, down do ti te la le so se fa mi me re ra do. */
+   up do di re ri mi fa fi so si la li ti do, down do ti te la le so se fa mi me re ra do. */
 const SYL={"1":"do","♯1":"di","♭2":"ra","2":"re","♯2":"ri","♭3":"me","3":"mi","4":"fa","♯4":"fi","♭5":"se",
-           "5":"so","♯5":"si","♭6":"le","6":"la","♭7":"te","7":"ti","8":"do"};
-const CHROM_UP={"♭2":"♯1","♭3":"♯2","♭6":"♯5"};             // chromatic going up uses sharps (♭7 stays, te)
+           "5":"so","♯5":"si","♭6":"le","6":"la","♯6":"li","♭7":"te","7":"ti","8":"do"};
+const CHROM_UP={"♭2":"♯1","♭3":"♯2","♭6":"♯5","♭7":"♯6"};   // chromatic going up uses sharps (♭7 → ♯6, li)
 const CHROM_DOWN={"♯4":"♭5"};                                 // chromatic going down uses flats
 let sing=store.get("sing2","both"); if(!["num","sol","both"].includes(sing)) sing="both";
 function num(m,i,goingDown){
