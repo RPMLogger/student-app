@@ -114,6 +114,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .credit{font-size:12px;color:var(--muted);margin:8px 0 0}
 .credit a{color:inherit}
 @media (max-width:420px){.deg{font-size:15px;padding:8px 0}.strip{gap:4px}.strip.dense{gap:2px}.strip.dense .deg{font-size:11px;padding:8px 0;border-radius:6px}}
+/* inside the student app (?embed): no page title or padding; colours come from the app */
+html.embed body{padding:0;background:transparent}
+html.embed header{display:none}
+html.embed .wrap{margin:0;max-width:none}
 </style>
 </head>
 <body>
@@ -483,6 +487,19 @@ async function withLoading(btn){
   btn.textContent=label; btn.disabled=false;
 }
 qagain.addEventListener("click",()=>{ if(q) qPlayCurrent(); });
+</script>
+<script>
+/* Embedded in the student app (Ear & singing → Modes): take the app's colours, report our height, stop on Back. */
+if(new URLSearchParams(location.search).has("embed")){
+  const root=document.documentElement; root.classList.add("embed");
+  try{ const ps=getComputedStyle(parent.document.documentElement);
+    ["--bg","--surface","--fg","--muted","--line","--accent","--on-accent","--good","--display","--body"].forEach(v=>{
+      const x=ps.getPropertyValue(v).trim(); if(x) root.style.setProperty(v,x); });
+    root.style.setProperty("--bad","oklch(0.5 0.15 29)"); }catch(e){}
+  const send=()=>parent.postMessage({rpmEarH:document.body.scrollHeight},"*");
+  new ResizeObserver(send).observe(document.body); send();
+  addEventListener("message",e=>{ if(e.data==="rpmStop"){ pStop(); qStopSound(); } });
+}
 </script>
 </body>
 </html>

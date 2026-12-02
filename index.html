@@ -306,6 +306,12 @@ main .muted{max-width:70ch}
 .ch-sing{display:flex;gap:8px;align-items:flex-end}
 .ch-sing .lbl{font-weight:600;color:var(--muted);margin-right:6px;align-self:center}
 .ch-sing span.s{font:800 30px var(--display);padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;transition:background .08s,color .08s}
+.sq-group{flex-wrap:wrap;min-height:64px}
+.sq-group span.s{font-size:24px}
+.sq-all{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted);line-height:1.5}
+.sq-all .g{white-space:nowrap}
+.sq-all .g.on{color:var(--fg);font-weight:700}
+.sq-all .turn{color:var(--accent);font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.06em;align-self:center}
 .ch-sing .arr{font:800 24px var(--display);color:var(--muted);align-self:center}
 .ch-sing span.s.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .demo{font-size:12px;color:var(--muted);text-align:center}
@@ -381,13 +387,17 @@ main .muted{max-width:70ch}
         <span class="label">Scales</span><span class="t">Scale degrees</span>
         <span class="muted" style="font-size:14px">Every note of the scale against do: do re, do mi, do fa… up to the note you pick, then back.</span>
       </button>
-      <a class="card tool" href="ear-trainer/" target="_blank">
+      <button class="card tool" data-ex="exModes" style="text-align:left;cursor:pointer">
         <span class="label">Modes</span><span class="t">Mode Ear Trainer</span>
-        <span class="muted" style="font-size:14px">Hear Ionian, Lydian and Mixolydian, then quiz yourself.</span>
-      </a>
+        <span class="muted" style="font-size:14px">Every mode and scale, sung as it plays, then a quiz.</span>
+      </button>
       <button class="card tool" data-ex="exIntervals" style="text-align:left;cursor:pointer">
         <span class="label">Intervals</span><span class="t">Interval Trainer</span>
         <span class="muted" style="font-size:14px">Hear two notes and name the distance between them, going up or down.</span>
+      </button>
+      <button class="card tool" data-ex="exSeq" style="text-align:left;cursor:pointer">
+        <span class="label">Singing</span><span class="t">Sequences</span>
+        <span class="muted" style="font-size:14px">1231, 12321, thirds and more, up the scale and back down. Major, minor, whole tone, pentatonic.</span>
       </button>
       <button class="card tool" data-ex="exChords" style="text-align:left;cursor:pointer">
         <span class="label">Chords</span><span class="t">Triads, sus &amp; inversions</span>
@@ -471,6 +481,35 @@ main .muted{max-width:70ch}
         <div class="controls"><button class="btn" id="itGo">Play</button><button class="btn ghost" id="itAgain" hidden>Play again</button></div>
       </div>
       <p class="how"><b>How to practise:</b> pick a few intervals to start, like <b>M3</b> and <b>P5</b> going up. Listen, name the interval, then sing the two notes. Add more as they get easy, then add the same ones going down.</p>
+    </div>
+
+    <!-- MODES · the Mode Ear Trainer page, shown inside the app (ear-trainer/?embed) -->
+    <div id="exModes" class="ex" hidden>
+      <button class="back" data-back>← Ear &amp; singing</button>
+      <iframe id="modesFrame" title="Mode Ear Trainer" style="width:100%;border:0;display:block;min-height:600px"></iframe>
+    </div>
+
+    <!-- SEQUENCES · singing patterns up and down a scale (ear-sequences.js; the list lives in singing-sequences.md) -->
+    <div id="exSeq" class="ex" hidden>
+      <button class="back" data-back>← Ear &amp; singing</button>
+      <div class="card ex-card">
+        <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="sqLabels"></div></div>
+        <div><div class="label" style="margin-bottom:8px">Scale</div><div class="chips" id="sqScale"></div></div>
+        <div><div class="label" style="margin-bottom:8px">Pattern</div><div class="chips" id="sqPat"></div></div>
+        <div id="sqStrRow"><div class="label" style="margin-bottom:8px">String by string (two notes per string)</div><div class="chips" id="sqStr"></div></div>
+        <div class="tempo">
+          <div class="tempo-row"><span class="label">Tempo</span><b id="sqBpmV">80 bpm</b></div>
+          <input type="range" id="sqBpm" min="40" max="160" step="2" value="80" aria-label="Tempo">
+        </div>
+        <div class="stage">
+          <div class="key" id="sqKey"></div>
+          <div class="sc-big" id="sqBig"></div>
+        </div>
+        <div class="ch-sing sq-group" id="sqGroup"></div>
+        <div class="controls"><button class="btn sc-go" id="sqGo">Start</button></div>
+        <div class="sq-all" id="sqAll"></div>
+      </div>
+      <p class="how"><b>How to practise:</b> sing each group with the piano. It climbs one step at a time until a group starts on high do, then turns and comes back down the same way. Slow the tempo down until every group is clean, then speed up.</p>
     </div>
 
     <!-- SCALES · scale degrees against do -->
@@ -572,7 +611,7 @@ const TREE=[
   {lvl:2,name:"Scales and sounds",skills:[
     {id:"major",kind:"Theory",name:"The major scale",st:"done"},
     {id:"int1",kind:"Ear",name:"Intervals: 2nds and 3rds",st:"done",tool:""},
-    {id:"modes",kind:"Ear",name:"Modes: Ionian, Lydian, Mixolydian",st:"assigned",tool:"ear-trainer/",charts:["modes"],
+    {id:"modes",kind:"Ear",name:"Modes: Ionian, Lydian, Mixolydian",st:"assigned",tool:"",charts:["modes"],
      about:"Three scales that start like major but change one note. Lydian raises the 4th, Mixolydian lowers the 7th. Learn to hear that one note."},
     {id:"triads",kind:"Theory",name:"Major and minor triads",st:"assigned",
      about:"A triad is three notes: root, 3rd and 5th. Major has a major 3rd, minor has a minor 3rd. Find both shapes on strings 2–4."},
@@ -691,10 +730,14 @@ fetch("interval-songs.md").then(r=>r.text()).then(md=>{
   }</div></div>`).join("");
 }).catch(()=>{ $("songCols").innerHTML='<div class="muted">Could not load the song list.</div>'; });
 /* ear-training menu ⇄ exercise */
+/* Modes lives in its own page; load it the first time it's opened, size it to its content */
+addEventListener("message",e=>{ if(e.data&&e.data.rpmEarH) $("modesFrame").style.height=e.data.rpmEarH+"px"; });
 $("earMenu").addEventListener("click",e=>{ const b=e.target.closest("[data-ex]"); if(!b) return;
+  if(b.dataset.ex==="exModes"&&!$("modesFrame").src) $("modesFrame").src="ear-trainer/?embed";
   $("earMenu").hidden=true; $(b.dataset.ex).hidden=false; window.scrollTo(0,0); });
 document.querySelectorAll("[data-back]").forEach(b=>b.addEventListener("click",()=>{
-  document.querySelectorAll(".ex").forEach(x=>x.hidden=true); $("earMenu").hidden=false; window.scSTOP&&window.scSTOP(); }));
+  document.querySelectorAll(".ex").forEach(x=>x.hidden=true); $("earMenu").hidden=false; window.scSTOP&&window.scSTOP();
+  try{ $("modesFrame").contentWindow.postMessage("rpmStop","*"); }catch(e){} }));
 $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory(); });
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
@@ -704,5 +747,6 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=
 <script src="ear-intervals.js"></script>
 <script src="ear-chords.js"></script>
 <script src="ear-itrainer.js"></script>
+<script src="ear-sequences.js"></script>
 </body>
 </html>
