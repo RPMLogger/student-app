@@ -60,18 +60,24 @@ function mark(el,a,b){                                          // a = first not
     k.querySelector(".cnt").textContent=(b!=null&&m!==a&&m>=lo&&m<=hi)?Math.abs(m-a):"";
   });
 }
+/* the two notes in the chosen labels (ear-labels.js): first note = do, letters spelled by the interval */
+const LB=window.RPMLabels;
+function note(m,d,rt){ return LB.html(LB.parts(d,rt),{oct:LB.octave(m,d,rt)}); }
+function firstOnly(a){ const rt=LB.root(a%12,[]); return note(a,"1",rt); }
 function readout(a,b){
   const n=Math.abs(b-a), down=b<a;
   const dir=n===0?"same note":down?"high to low ↓":"low to high ↑";
-  return `<span class="notes">${name(a,down)} → ${name(b,down)}</span><span class="hs">${n} half step${n===1?"":"s"}</span><span class="nm">${IV[n]} · ${dir}</span>`;
+  const d=LB.interval(n,down), rt=LB.root(a%12,[d]);
+  return `<span class="notes">${note(a,"1",rt)} → ${note(b,d,rt)}</span><span class="hs">${n} half step${n===1?"":"s"}</span><span class="nm">${IV[n]} · ${dir}</span>`;
 }
 
 /* ---------- checker ---------- */
 let a=null,b=null;
+function ivShow(){ if(a===null) return;
+  $("ivRead").innerHTML=b===null?`<span class="notes">${firstOnly(a)} → ?</span><span class="muted">Now click the second note.</span>`:readout(a,b); }
 keyboard($("ivKb"),m=>{
   if(a===null||b!==null){ a=m; b=null; } else b=m;
-  mark($("ivKb"),a,b);
-  $("ivRead").innerHTML=b===null?`<span class="notes">${name(a,false)} → ?</span><span class="muted">Now click the second note.</span>`:readout(a,b);
+  mark($("ivKb"),a,b); ivShow();
   $("ivPlay").disabled=b===null;                                // sound only on Play: this tab is about counting
 });
 $("ivPlay").addEventListener("click",()=>{ if(a!==null&&b!==null) playPair(a,b); });
@@ -97,7 +103,7 @@ ans.addEventListener("click",e=>{
   if(!q.answered){ q.answered=true; total++; if(ok) right++; $("qzScore").innerHTML=`First try: <b>${right} / ${total}</b>`; }
   if(ok){
     btn.classList.add("right"); ans.querySelectorAll("button").forEach(x=>{ if(x!==btn) x.disabled=true; });
-    $("qzRead").innerHTML=`<span class="ok">Correct</span>`+readout(q.a,q.b);
+    q.done=true; $("qzRead").innerHTML=`<span class="ok">Correct</span>`+readout(q.a,q.b);
     mark($("qzKb"),q.a,q.b); $("qzKb").hidden=false;
   }else{
     btn.classList.add("wrong"); btn.disabled=true;
@@ -105,6 +111,9 @@ ans.addEventListener("click",e=>{
   }
 });
 $("qzHear").addEventListener("click",()=>{ if(q) playPair(q.a,q.b); });
+
+LB.mount($("ivLabels"));
+LB.onChange(()=>{ ivShow(); if(q&&q.done) $("qzRead").innerHTML=`<span class="ok">Correct</span>`+readout(q.a,q.b); });
 
 /* ---------- Checker / Quiz switch ---------- */
 document.querySelector(".iv-modes").addEventListener("click",e=>{

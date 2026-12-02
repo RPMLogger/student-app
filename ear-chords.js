@@ -4,7 +4,7 @@
    (e.g. sus2 1st inversion = sus4 2nd inversion; augmented sounds the same in every position).
    Sound: window.RPMPiano from ear-intervals.js. */
 (function(){
-const P=()=>window.RPMPiano;
+const P=()=>window.RPMPiano, LB=window.RPMLabels;
 const TRIADS={
   maj :{n:"Major",      iv:[0,4,7], syl:["do","mi","so"]},
   min :{n:"Minor",      iv:[0,3,7], syl:["do","me","so"]},
@@ -62,13 +62,14 @@ function score(){ $("chScore").innerHTML=`First try · chord: <b>${sk[0]} / ${sk
 score();
 
 /* ---------- play ---------- */
-let q=null, timers=[];
+let q=null, timers=[], redraw=null;
+LB.mount($("chLabels")); LB.onChange(()=>{ if(redraw&&!$("chSing").hidden) redraw(); });
 async function sound(notes,mode){
   await P().load(); P().audio(); const c=P().ctx(); let t=c.currentTime+0.05;
   if(mode!=="block"){ notes.forEach((m,i)=>P().play(m,t+i*0.55)); t+=notes.length*0.55+0.35; }
   if(mode!=="broken"){ notes.forEach(m=>P().play(m,t)); }
 }
-function reset(){ q=null; $("chAnsK").innerHTML=""; $("chAnsI").innerHTML=""; $("chSing").hidden=true;
+function reset(){ q=null; redraw=null; $("chAnsK").innerHTML=""; $("chAnsI").innerHTML=""; $("chSing").hidden=true;
   $("chAgain").hidden=true; $("chSingBtn").hidden=true; $("chGo").textContent="Play";
   $("chVerdict").innerHTML='<span class="muted">Press <b>Play</b> to hear a chord.</span>'; score(); }
 
@@ -113,8 +114,11 @@ function finish(allPositionsSame){
   const pos=invs.size>1?(allPositionsSame?" · any position (sounds the same)":" · "+INVS[q.ansI]):"";
   const alt=(q.ansK!==q.k||(q.ansI!==q.inv&&!allPositionsSame))?`<span class="muted">Also heard as ${KINDS[q.k].n} · ${INVS[q.inv]}: same notes.</span>`:"";
   $("chVerdict").innerHTML=`<span class="v ok">Correct</span><span class="v">${KINDS[q.ansK].n}${pos}</span>${alt}`;
-  $("chSing").innerHTML=`<span class="lbl">Sing, bottom up:</span>`+v.syl.map((s,i)=>`<span class="s" data-i="${i}">${s}</span>`).join("");
-  $("chSing").hidden=false; $("chSingBtn").hidden=false;
+  /* labels: syllables as written above, numbers from the chord's root, letters spelled from that root */
+  const rp=q.notes[0]-KINDS[q.ansK].iv[q.ansI], degs=v.syl.map(x=>LB.fromSyl(x)), rt=LB.root(rp%12,degs);
+  redraw=()=>{ $("chSing").innerHTML=`<span class="lbl">Sing, bottom up:</span>`+
+    v.syl.map((s,i)=>`<span class="s" data-i="${i}">${LB.html(LB.parts(degs[i],rt,s))}</span>`).join(""); };
+  redraw(); $("chSing").hidden=false; $("chSingBtn").hidden=false;
 }
 $("chSingBtn").addEventListener("click",async()=>{
   if(!q) return; timers.forEach(clearTimeout); timers=[];

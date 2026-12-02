@@ -14,7 +14,15 @@ const SAMPLE_DIR="samples/piano/", LOW=45, HIGH=67;   // A2..G4
 
 /* dir "up":   home = low do (0),  pairs low do + re, mi … up to LAST, then back down.
    dir "down": home = high do (7), pairs high do + ti, la … down to LAST, then back up. */
-let dir="up", last=5, mode="along";                       // last = index into SYL (5 = la)
+let dir="up", last=5, mode="along";
+/* labels (Syllables · Numbers · Letters, ear-labels.js). The key is picked before Start so letters show at rest. */
+const DEG=["1","2","3","4","5","6","7","8"], LB=window.RPMLabels;
+let lastRoot=-1, rt=null, fresh=false;
+function newRoot(){ let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); lastRoot=r;   // A2..G3, never the same key twice
+  rt=LB.root(r%12,DEG); rt.midi=r; fresh=true; }
+newRoot();
+const P=i=>LB.parts(DEG[i],rt,SYL[i]);
+const lab=i=>LB.html(P(i));                       // last = index into SYL (5 = la)
 const home=()=>dir==="up"?0:7;
 const inRange=i=>dir==="up"?i<=last:i>=last;
 
@@ -34,7 +42,7 @@ $("scDir").addEventListener("click",e=>{const b=e.target.closest("button"); if(!
 const pick=$("scLast");
 function picks(){
   const idx=dir==="up"?[1,2,3,4,5,6,7]:[6,5,4,3,2,1,0];
-  pick.innerHTML=idx.map(i=>`<button data-i="${i}" aria-pressed="${i===last}">${SYL[i]}${i===7?"<small>high</small>":i===0?"<small>low</small>":""}</button>`).join("");
+  pick.innerHTML=idx.map(i=>`<button data-i="${i}" aria-pressed="${i===last}">${lab(i)}${i===7?"<small>high</small>":i===0?"<small>low</small>":""}</button>`).join("");
 }
 picks();
 pick.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b) return;
@@ -55,7 +63,7 @@ const bpm=$("scBpm"); bpm.addEventListener("input",()=>{$("scBpmV").textContent=
 
 /* ---------- strip ---------- */
 function strip(on){
-  $("scStrip").innerHTML=SYL.map((s,i)=>`<div class="${inRange(i)?"":"off"}${i===on?" on":""}${i===last&&i===on?" tg":""}"><span>${s}</span></div>`).join("");
+  $("scStrip").innerHTML=SYL.map((s,i)=>`<div class="${inRange(i)?"":"off"}${i===on?" on":""}${i===last&&i===on?" tg":""}">${lab(i)}</div>`).join("");
 }
 strip();
 
@@ -106,11 +114,11 @@ function build(){
   seq.push({i:h});
   return seq;
 }
-let timer=0,raf=0,events=[],busy=false,lastRoot=-1;
+let timer=0,raf=0,events=[],busy=false;
 const go=$("scGo"), big=$("scSyl").parentElement;
 function show(e){
   if(e.gap){ big.className="sc-big rest"; return; }
-  $("scSyl").textContent=SYL[e.i]; $("scNum").textContent="";
+  $("scSyl").innerHTML=lab(e.i); $("scNum").textContent="";
   big.className="sc-big"+(e.sing?" target":e.i===home()?" home":e.i===last?" target":"");
   if(e.sing){ $("scNum").textContent="sing!"; }
   strip(e.i);
@@ -118,8 +126,8 @@ function show(e){
 async function start(){
   if(!loading){ go.textContent="Loading sounds…"; go.disabled=true; await load(); go.disabled=false; }
   audio(); stop(true);
-  let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); lastRoot=r;   // A2..G3, never the same key twice
-  $("scKey").innerHTML=`Major scale in <b>${NAMES[r%12]}</b> · ${dir==="up"?"up":"down"} to <b>${SYL[last]}</b>`;
+  if(!fresh) newRoot(); fresh=false; const r=rt.midi; picks(); strip();
+  $("scKey").innerHTML=`Major scale in <b>${rt.name}</b> · ${dir==="up"?"up":"down"} to <b>${LB.inline(P(last))}</b>`;
   const seq=build(); let idx=0, next=ctx.currentTime+0.15; busy=true; go.textContent="Stop"; go.classList.add("stop");
   const sched=()=>{
     const beat=60/+bpm.value;
@@ -145,10 +153,12 @@ function stop(silent){
   clearInterval(timer); cancelAnimationFrame(raf); events=[]; busy=false;
   if(ctx) live.splice(0).forEach(({s,g})=>{ try{ g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setTargetAtTime(0,ctx.currentTime,0.03); s.stop(ctx.currentTime+0.2);}catch(_){} });
   if(silent) return;
-  strip(); $("scSyl").textContent="do"; $("scNum").textContent=""; big.className="sc-big";
-  $("scKey").innerHTML="Press <b>Start</b> to begin"; go.textContent="Start"; go.classList.remove("stop");
+  strip(); $("scSyl").innerHTML=lab(home()); $("scNum").textContent=""; big.className="sc-big";
+  $("scKey").innerHTML=`Press <b>Start</b> to begin`+(LB.has("let")?` · key of <b>${rt.name}</b>`:""); go.textContent="Start"; go.classList.remove("stop");
 }
 window.scSTOP=stop; window.scBUILD=()=>build().map(e=>e.gap?"|":(e.sing?"(sing "+SYL[e.i]+")":SYL[e.i]+(e.i===7?"'":""))).join(" ");
 go.addEventListener("click",()=>busy?stop():start());
+LB.mount($("scLabels")); LB.onChange(()=>{ picks(); if(!busy) stop(); });
+stop();
 document.querySelector(".nav").addEventListener("click",()=>stop());
 })();

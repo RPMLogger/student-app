@@ -301,6 +301,7 @@ main .muted{max-width:70ch}
 .ch-sing{display:flex;gap:8px;align-items:flex-end}
 .ch-sing .lbl{font-weight:600;color:var(--muted);margin-right:6px;align-self:center}
 .ch-sing span.s{font:800 30px var(--display);padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;transition:background .08s,color .08s}
+.ch-sing .arr{font:800 24px var(--display);color:var(--muted);align-self:center}
 .ch-sing span.s.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .demo{font-size:12px;color:var(--muted);text-align:center}
 </style>
@@ -327,7 +328,8 @@ main .muted{max-width:70ch}
 <main>
   <!-- HOMEWORK -->
   <section id="home" style="display:flex;flex-direction:column;gap:22px">
-    <div class="home-grid">
+    <div><h1>Homework</h1><div class="muted">Coming soon.</div></div>
+    <div class="home-grid" hidden>
     <div class="home-side">
       <div>
         <h1>Hi Alex</h1>
@@ -350,8 +352,9 @@ main .muted{max-width:70ch}
   <section id="tree" hidden style="flex-direction:column;gap:22px">
     <div>
       <h1>Skill tree</h1>
-      <div class="muted">Everything you'll learn, level by level. Your teacher opens new skills as you go.</div>
+      <div class="muted">Coming soon.</div>
     </div>
+    <div hidden>
     <div class="legend">
       <span><i style="background:var(--good-soft);border:1px solid var(--good)"></i>Done</span>
       <span><i style="border:2px solid var(--accent)"></i>Your homework</span>
@@ -359,6 +362,7 @@ main .muted{max-width:70ch}
       <span><i style="border:1px dashed var(--muted)"></i>Coming soon</span>
     </div>
     <div id="tiers" style="display:flex;flex-direction:column;gap:0"></div>
+    </div>
   </section>
 
   <!-- EAR TRAINING -->
@@ -376,10 +380,10 @@ main .muted{max-width:70ch}
         <span class="label">Modes</span><span class="t">Mode Ear Trainer</span>
         <span class="muted" style="font-size:14px">Hear Ionian, Lydian and Mixolydian, then quiz yourself.</span>
       </a>
-      <a class="card tool" href="interval-trainer/index.html" target="_blank">
+      <button class="card tool" data-ex="exIntervals" style="text-align:left;cursor:pointer">
         <span class="label">Intervals</span><span class="t">Interval Trainer</span>
-        <span class="muted" style="font-size:14px">Name the distance between two notes.</span>
-      </a>
+        <span class="muted" style="font-size:14px">Hear two notes and name the distance between them, going up or down.</span>
+      </button>
       <button class="card tool" data-ex="exChords" style="text-align:left;cursor:pointer">
         <span class="label">Chords</span><span class="t">Triads, sus &amp; inversions</span>
         <span class="muted" style="font-size:14px">Hear a chord, name it and its position, then sing it from the bottom up.</span>
@@ -394,6 +398,7 @@ main .muted{max-width:70ch}
     <div id="exChords" class="ex" hidden>
       <button class="back" data-back>← Ear &amp; singing</button>
       <div class="card ex-card">
+        <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="chLabels"></div></div>
         <div><div class="label" style="margin-bottom:8px">Chords</div><div class="chips" id="chKinds"></div></div>
         <div><div class="label" style="margin-bottom:8px">Positions</div><div class="chips" id="chInvs"></div></div>
         <div><div class="label" style="margin-bottom:8px">Played</div><div class="chips" id="chHow"></div></div>
@@ -413,6 +418,7 @@ main .muted{max-width:70ch}
     <div id="exSevenths" class="ex" hidden>
       <button class="back" data-back>← Ear &amp; singing</button>
       <div class="card ex-card">
+        <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="s7Labels"></div></div>
         <div><div class="label" style="margin-bottom:8px">7th chords</div><div class="chips" id="s7Kinds"></div></div>
         <div><div class="label" style="margin-bottom:8px">Positions</div><div class="chips" id="s7Invs"></div></div>
         <div><div class="label" style="margin-bottom:8px">Played</div><div class="chips" id="s7How"></div></div>
@@ -428,10 +434,33 @@ main .muted{max-width:70ch}
       <p class="how"><b>How to practise:</b> listen, name the chord, then its position (which note is on the bottom). Then press <b>Sing it</b> and sing the notes from the bottom up. Diminished 7 chords sound the same in every position, so any position counts for them.</p>
     </div>
 
+    <!-- INTERVALS · hear two notes, name the interval (ear-itrainer.js) -->
+    <div id="exIntervals" class="ex" hidden>
+      <button class="back" data-back>← Ear &amp; singing</button>
+      <div class="card ex-card">
+        <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="itLabels"></div></div>
+        <div><div class="label" style="margin-bottom:8px">Intervals up ↑</div><div class="chips" id="itUp"></div></div>
+        <div><div class="label" style="margin-bottom:8px">Intervals down ↓</div><div class="chips" id="itDown"></div></div>
+        <div class="controls" id="itQuick"><button class="btn ghost" data-q="all">All</button><button class="btn ghost" data-q="up">Up only</button><button class="btn ghost" data-q="down">Down only</button></div>
+        <div class="head-row" style="display:flex;justify-content:space-between;align-items:baseline">
+          <div class="label">Which interval?</div><div class="muted" id="itScore" style="font-size:14px"></div>
+        </div>
+        <div class="ch-verdict" id="itVerdict"></div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div class="label">Up ↑</div><div class="iv-ans" id="itAnsUp"></div>
+          <div class="label">Down ↓</div><div class="iv-ans" id="itAnsDown"></div>
+        </div>
+        <div class="ch-sing" id="itNotes" hidden></div>
+        <div class="controls"><button class="btn" id="itGo">Play</button><button class="btn ghost" id="itAgain" hidden>Play again</button></div>
+      </div>
+      <p class="how"><b>How to practise:</b> pick a few intervals to start, like <b>M3</b> and <b>P5</b> going up. Listen, name the interval, then sing the two notes. Add more as they get easy, then add the same ones going down.</p>
+    </div>
+
     <!-- SCALES · scale degrees against do -->
     <div id="exScales" class="ex" hidden>
       <button class="back" data-back>← Ear &amp; singing</button>
       <div class="card ex-card">
+        <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="scLabels"></div></div>
         <div>
           <div class="label" style="margin-bottom:8px">Pick the last note</div>
           <div class="deg-pick" id="scLast"></div>
@@ -472,6 +501,7 @@ main .muted{max-width:70ch}
       <button data-ivm="check" aria-pressed="true">Checker</button>
       <button data-ivm="quiz" aria-pressed="false">Quiz</button>
     </div>
+    <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="ivLabels"></div></div>
 
     <div id="ivCheck" class="card iv-card">
       <div class="iv-read" id="ivRead"><span class="muted">Click a note on the keyboard, then a second note.</span></div>
@@ -524,7 +554,7 @@ const TREE=[
     {id:"chords1",kind:"Playing",name:"First open chords",st:"done"}]},
   {lvl:2,name:"Scales and sounds",skills:[
     {id:"major",kind:"Theory",name:"The major scale",st:"done"},
-    {id:"int1",kind:"Ear",name:"Intervals: 2nds and 3rds",st:"done",tool:"interval-trainer/index.html"},
+    {id:"int1",kind:"Ear",name:"Intervals: 2nds and 3rds",st:"done",tool:""},
     {id:"modes",kind:"Ear",name:"Modes: Ionian, Lydian, Mixolydian",st:"assigned",tool:"ear-trainer/",charts:["modes"],
      about:"Three scales that start like major but change one note. Lydian raises the 4th, Mixolydian lowers the 7th. Learn to hear that one note."},
     {id:"triads",kind:"Theory",name:"Major and minor triads",st:"assigned",
@@ -652,8 +682,10 @@ $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory();
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
+<script src="ear-labels.js"></script>
 <script src="ear-scales.js"></script>
 <script src="ear-intervals.js"></script>
 <script src="ear-chords.js"></script>
+<script src="ear-itrainer.js"></script>
 </body>
 </html>

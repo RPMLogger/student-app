@@ -144,12 +144,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   </div>
 
   <div class="tempo">
-    <span class="label">Sing</span>
-    <div class="seg" id="sing" role="group" aria-label="Sing" >
-      <button data-sing="num" aria-pressed="false">Numbers</button>
-      <button data-sing="sol" aria-pressed="false">Solfège</button>
-      <button data-sing="both" aria-pressed="false">Both</button>
-    </div>
+    <span class="label">Show notes as</span>
+    <div class="seg" id="sing"></div>
   </div>
 
   <!-- PRACTICE -->
@@ -191,6 +187,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   <p class="credit">Piano sounds: Fluid R3 GM soundfont by Frank Wen, via <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a>, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
 </div>
 
+<script src="../ear-labels.js"></script>
 <script>
 /* ---------- scales ----------
    Each scale: its numbers as sung, one octave up to 8. "char" = the numbers that give it its sound (shown red).
@@ -294,7 +291,9 @@ function playSeq(seq,onNote,onEnd){
     const beat=60/+bpm.value;
     while(player.next<ctx.currentTime+0.12){
       if(player.idx>=player.seq.length){ player.events.push({t:player.next,end:true}); clearInterval(player.timer); return; }
-      const n=player.seq[player.idx++]; play(n.midi,player.next);
+      const n=player.seq[player.idx++];
+      if(n.gap){ player.next+=beat*n.gap; continue; }      // a short breath, nothing plays
+      play(n.midi,player.next);
       player.events.push({t:player.next,n}); player.next+=beat;
     }
   };
@@ -317,31 +316,28 @@ const SYL={"1":"do","♯1":"di","♭2":"ra","2":"re","♯2":"ri","♭3":"me","3"
            "5":"so","♯5":"si","♭6":"le","6":"la","♯6":"li","♭7":"te","7":"ti","8":"do"};
 const CHROM_UP={"♭2":"♯1","♭3":"♯2","♭6":"♯5","♭7":"♯6"};   // chromatic going up uses sharps (♭7 → ♯6, li)
 const CHROM_DOWN={"♯4":"♭5"};                                 // chromatic going down uses flats
-let sing=store.get("sing2","both"); if(!["num","sol","both"].includes(sing)) sing="both";
+/* labels: Syllables · Numbers · Letters (../ear-labels.js, shared with the student app). Letters need the key,
+   so the key is picked before Start and shown at rest. */
+const LB=window.RPMLabels;
 function num(m,i,goingDown){
   const l=m.labels[i];
   return (m.id==="chromatic" && (goingDown?CHROM_DOWN:CHROM_UP)[l]) || l;
 }
-function syl(m,i,goingDown){ const l=num(m,i,goingDown); return SYL[l]||l; }
-/* HTML for one note: the number, the syllable, or Both (number with its syllable under it) */
-function lab(m,i,goingDown){
-  if(sing==="num") return num(m,i,goingDown);
-  if(sing==="sol") return syl(m,i,goingDown);
-  return `<span class="n">${num(m,i,goingDown)}</span><span class="s">${syl(m,i,goingDown)}</span>`;
-}
+function rootFor(m,midi){ const ds=m.labels.map((_,i)=>num(m,i,false)).concat(m.labels.map((_,i)=>num(m,i,true)));
+  const r=LB.root(midi%12,ds); r.midi=midi; return r; }
+function lab(m,i,goingDown,rt){ const d=num(m,i,goingDown); return LB.html(LB.parts(d,rt)); }
 function showSing(){
-  document.querySelectorAll("#sing button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.sing===sing));
-  const t={num:["number","numbers","1 2 3 4 5 6 ♭7 8"],sol:["syllable","syllables","do re mi fa so la te do"],
-           both:["number or syllable","numbers and syllables","1 2 3 4 5 6 ♭7 8, or do re mi fa so la te do,"]}[sing];
-  document.querySelectorAll(".unit").forEach(e=>e.textContent=t[0]);
-  document.querySelectorAll(".units").forEach(e=>e.textContent=t[1]);
-  document.querySelectorAll(".eg").forEach(e=>e.textContent=t[2]);
+  const w=LB.words(), on=LB.list();
+  const eg={syl:"do re mi fa so la te do",num:"1 2 3 4 5 6 ♭7 8",let:"C D E F G A B♭ C from C"};
+  document.querySelectorAll(".unit").forEach(e=>e.textContent=w.one);
+  document.querySelectorAll(".units").forEach(e=>e.textContent=w.many);
+  document.querySelectorAll(".eg").forEach(e=>e.textContent=on.map(k=>eg[k]).join(", or ")+(on.length>1?",":""));
 }
-function buildStrip(el,mode,order,goingDown){
+function buildStrip(el,mode,order,goingDown,rt){
   const m=MODES[mode];
   el.style.setProperty("--n",order.length); el.classList.toggle("dense",order.length>8);
-  el.classList.toggle("sol",sing==="sol"); el.classList.toggle("both",sing==="both");
-  el.innerHTML=order.map(i=>`<div class="deg${m.chars.includes(i)?" char":""}" data-i="${i}">${lab(m,i,goingDown)}</div>`).join("");
+  el.classList.toggle("sol",LB.list()[0]!=="num"); el.classList.toggle("both",LB.list().length>1);
+  el.innerHTML=order.map(i=>`<div class="deg${m.chars.includes(i)?" char":""}" data-i="${i}">${lab(m,i,goingDown,rt)}</div>`).join("");
 }
 function lightStrip(el,i){ el.querySelectorAll(".deg").forEach(d=>d.classList.toggle("on",+d.dataset.i===i)); }
 const up=m=>m.labels.map((_,i)=>i), down=m=>up(m).reverse();
@@ -355,15 +351,11 @@ showDir();
 $("dir").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b) return;
   dir=b.dataset.dir; store.set("dir",dir); showDir();
-  if(typeof pStop==="function"){ pStop(); buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down"); qReset(); }
+  if(typeof pStop==="function"){ pStop(); qReset(); }
 });
 showSing();
-$("sing").addEventListener("click",e=>{
-  const b=e.target.closest("button"); if(!b) return;
-  sing=b.dataset.sing; store.set("sing2",sing); showSing();
-  pStop(); buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down");
-  if(q&&q.revealed) buildStrip(qstrip,q.mode,stripOrder(MODES[q.mode],q.dir),q.dir==="down");
-});
+LB.mount($("sing"));
+LB.onChange(()=>{ showSing(); pStop(); if(q&&q.revealed) reveal(); });
 /* grouped buttons: one heading per family, one button per scale */
 function groupsHtml(btn,extra){
   return GROUPS.map(g=>`<div><div class="group-h"><div class="label">${g.name}</div>${extra?extra(g):""}</div>
@@ -383,23 +375,29 @@ document.querySelector(".tabs").addEventListener("click",e=>{
 let pMode=store.get("scale","mixolydian"); if(!MODES[pMode]) pMode="mixolydian";
 const strip=$("strip"), big=$("big"), keyEl=$("key"), goBtn=$("go");
 $("modes").innerHTML=groupsHtml(sc=>`<button class="mode" data-mode="${sc.id}" aria-pressed="${sc.id===pMode}">${sc.name}<small>${sc.hint}</small></button>`);
-buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down");
 $("modes").addEventListener("click",e=>{
   const b=e.target.closest(".mode"); if(!b) return;
   pMode=b.dataset.mode; store.set("scale",pMode);
   document.querySelectorAll("#modes .mode").forEach(x=>x.setAttribute("aria-pressed",x===b));
-  buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down"); pStop();
+  pStop();
 });
+const TOP_PAUSE=0.5;                          // Up & down: half a beat of silence at the top
+let pRoot=randomRoot(), pFresh=true;          // pFresh: the key on screen hasn't been played yet
+const pRt=()=>rootFor(MODES[pMode],pRoot);
+const pStrip=()=>buildStrip(strip,pMode,stripOrder(MODES[pMode],dir),dir==="down",pRt());
 function pStart(){
-  const r=randomRoot(), m=MODES[pMode];
+  if(!pFresh) pRoot=randomRoot(); pFresh=false;
+  const m=MODES[pMode], rt=pRt(), r=pRoot; pStrip();
   const n=m.labels.length;   // in Up & down, the notes after the top one are going down
-  const seq=orderFor(m).map((i,k)=>{ const gd=dir==="down"||(dir==="both"&&k>=n); return {i,label:lab(m,i,gd),midi:r+m.steps[i]}; });
-  keyEl.innerHTML=`${m.name} from <b>${NAMES[r%12]}</b>`;
+  const seq=orderFor(m).map((i,k)=>{ const gd=dir==="down"||(dir==="both"&&k>=n); return {i,label:lab(m,i,gd,rt),midi:r+m.steps[i]}; });
+  if(dir==="both") seq.splice(n,0,{gap:TOP_PAUSE});     // tiny pause on the top note before coming back down
+  keyEl.innerHTML=`${m.name} from <b>${rt.name}</b>`;
   goBtn.textContent="Stop"; goBtn.classList.add("stop");
-  playSeq(seq,n=>{ big.innerHTML=n.label; big.className="big"+(sing==="both"?" both":"")+(m.chars.includes(n.i)?" char":""); lightStrip(strip,n.i); }, pFinish);
+  playSeq(seq,n=>{ big.innerHTML=n.label; big.className="big"+(m.chars.includes(n.i)?" char":""); lightStrip(strip,n.i); }, pFinish);
 }
-function pFinish(){ stopPlayer(); lightStrip(strip,-1); big.className="big rest"+(sing==="both"?" both":""); goBtn.textContent="Next"; goBtn.classList.remove("stop"); }
-function pStop(){ pFinish(); big.className="big rest"+(sing==="both"?" both":""); big.innerHTML=lab(MODES[pMode],orderFor(MODES[pMode])[0],dir==="down"); keyEl.innerHTML="Press <b>Start</b> to begin"; goBtn.textContent="Start"; }
+function pFinish(){ stopPlayer(); lightStrip(strip,-1); big.className="big rest"; goBtn.textContent="Next"; goBtn.classList.remove("stop"); }
+function pStop(){ pFinish(); pFresh=true; pStrip(); big.className="big rest"; big.innerHTML=lab(MODES[pMode],orderFor(MODES[pMode])[0],dir==="down",pRt());
+  keyEl.innerHTML="Press <b>Start</b> to begin"+(LB.has("let")?` · from <b>${pRt().name}</b>`:""); goBtn.textContent="Start"; }
 goBtn.addEventListener("click",async()=>{ if(player.busy) return pStop(); await withLoading(goBtn); pStart(); });
 pStop();
 
@@ -441,6 +439,7 @@ function qStopSound(){ stopPlayer(); if(q) lightStrip(qstrip,-1); }
 function qPlayCurrent(){
   const m=MODES[q.mode];
   const seq=q.order.map(i=>({i,midi:q.root+m.steps[i]}));
+  if(q.dir==="both") seq.splice(m.labels.length,0,{gap:TOP_PAUSE});
   playSeq(seq,n=>{ if(q.revealed) lightStrip(qstrip,n.i); },()=>lightStrip(qstrip,-1));
 }
 let lastMode=null;
@@ -457,12 +456,12 @@ function qNew(){
   qPlayCurrent();
 }
 function reveal(){
-  q.revealed=true; buildStrip(qstrip,q.mode,stripOrder(MODES[q.mode],q.dir),q.dir==="down"); qstrip.hidden=false;
+  q.revealed=true; buildStrip(qstrip,q.mode,stripOrder(MODES[q.mode],q.dir),q.dir==="down",rootFor(MODES[q.mode],q.root)); qstrip.hidden=false;
 }
 ans.addEventListener("click",e=>{
   const b=e.target.closest(".mode"); if(!b||!q||b.disabled) return;
   const m=MODES[q.mode], ok=b.dataset.mode===q.mode;
-  const where=`${m.name}, going <b>${DIR_WORDS[q.dir]}</b> from <b>${NAMES[q.root%12]}</b>`;
+  const where=`${m.name}, going <b>${DIR_WORDS[q.dir]}</b> from <b>${rootFor(m,q.root).name}</b>`;
   if(!q.answered){ q.answered=true; total++; if(ok) right++; $("score").innerHTML=`First try: <b>${right} / ${total}</b>`; }
   if(ok){
     b.classList.add("right");
