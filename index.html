@@ -306,8 +306,16 @@ main .muted{max-width:70ch}
 .ch-sing{display:flex;gap:8px;align-items:flex-end}
 .ch-sing .lbl{font-weight:600;color:var(--muted);margin-right:6px;align-self:center}
 .ch-sing span.s{font:800 30px var(--display);padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;transition:background .08s,color .08s}
-.sq-group{flex-wrap:wrap;min-height:64px}
-.sq-group span.s{font-size:24px}
+.sq-roll{position:relative;height:210px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#fff}
+.sq-track{position:absolute;inset:0;will-change:transform}
+.sq-head{position:absolute;top:0;bottom:0;left:30%;width:2px;margin-left:-1px;background:var(--accent);opacity:.55}
+.sq-bl{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.sq-gb{position:absolute;top:14px;bottom:14px;border-radius:10px;background:var(--soft);opacity:.55}
+.sq-gb.alt{opacity:.25}
+.sq-turn{position:absolute;top:4px;font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--accent);transform:translateX(-50%)}
+.sq-r{position:absolute;top:50%;transform:translate(-50%,-50%);font:700 20px var(--display);color:var(--line)}
+.sq-n{position:absolute;transform:translate(-50%,-50%);font:800 22px var(--display);color:var(--muted);transition:color .08s,transform .08s;white-space:nowrap}
+.sq-n.on{color:var(--accent);transform:translate(-50%,-50%) scale(1.25)}
 .sq-all{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted);line-height:1.5}
 .sq-all .g{white-space:nowrap}
 .sq-all .g.on{color:var(--fg);font-weight:700}
@@ -497,15 +505,14 @@ main .muted{max-width:70ch}
         <div><div class="label" style="margin-bottom:8px">Scale</div><div class="chips" id="sqScale"></div></div>
         <div><div class="label" style="margin-bottom:8px">Pattern</div><div class="chips" id="sqPat"></div></div>
         <div id="sqStrRow"><div class="label" style="margin-bottom:8px">String by string (two notes per string)</div><div class="chips" id="sqStr"></div></div>
+        <div><div class="label" style="margin-bottom:8px">Notes</div><div class="chips" id="sqSub"></div></div>
+        <div><div class="label" style="margin-bottom:8px">Rest between groups (in notes)</div><div class="chips" id="sqGap"></div></div>
         <div class="tempo">
           <div class="tempo-row"><span class="label">Tempo</span><b id="sqBpmV">80 bpm</b></div>
           <input type="range" id="sqBpm" min="40" max="160" step="2" value="80" aria-label="Tempo">
         </div>
-        <div class="stage">
-          <div class="key" id="sqKey"></div>
-          <div class="sc-big" id="sqBig"></div>
-        </div>
-        <div class="ch-sing sq-group" id="sqGroup"></div>
+        <div class="stage"><div class="key" id="sqKey"></div></div>
+        <div class="sq-roll" id="sqRoll"><div class="sq-track" id="sqTrack"></div><div class="sq-head"></div></div>
         <div class="controls"><button class="btn sc-go" id="sqGo">Start</button></div>
         <div class="sq-all" id="sqAll"></div>
       </div>

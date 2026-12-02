@@ -55,67 +55,90 @@ const text=(k,g)=>g.map(x=>x.notes.map(i=>syl(k,i,x.dir)).join(" ")).join(", ");
 window.RPMSeq={SCALES,SETS,build,syl,semis,text};
 if(typeof document==="undefined"||!document.getElementById("exSeq")) return;   // generator only (tests)
 
-/* ---------- screen ---------- */
+/* ---------- screen ----------
+   One line flows right to left past a fixed marker, in time (Guitar Pro style). Notes sit higher or lower
+   by pitch; beat lines show the rhythm. Tempo = beats per minute; Notes = how many notes per beat. */
 const $=id=>document.getElementById(id), LB=window.RPMLabels, Pn=()=>window.RPMPiano;
-let scale="major", pat=0, str="off", groups=[], rt=null, root=0, fresh=false, lastRoot=-1;
-let timer=0, raf=0, events=[], busy=false;
-const pats=()=>SETS[SCALES[scale].set];
+const SUBS=[["1","Quarter notes"],["2","8th notes"],["3","Triplets"],["4","16th notes"]];
+const PXN=64;                                                   // px between two notes, whatever the note value
+let scale="major", pat=0, str="off", sub=1, gap=0, groups=[], items=[], total=0, rt=null, root=0, fresh=false, lastRoot=-1;
+let timer=0, raf=0, events=[], busy=false, prev=null, curK=-1;
+const pats=()=>SETS[SCALES[scale].set], PXB=()=>PXN*sub;      // px per beat
 function newRoot(){ let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); lastRoot=r; root=r;
   const S=SCALES[scale], degs=[...new Set([...S.up,...S.down].map(LB.fromSyl))]; rt=LB.root(r%12,degs); fresh=true; }
-function chipsHtml(items,isOn){ return items.map(([v,l])=>`<button data-v="${v}" aria-pressed="${isOn(v)}">${l}</button>`).join(""); }
+function chipsHtml(list,isOn){ return list.map(([v,l])=>`<button data-v="${v}" aria-pressed="${isOn(v)}">${l}</button>`).join(""); }
 function drawPickers(){
   $("sqScale").innerHTML=chipsHtml(Object.entries(SCALES).map(([k,s])=>[k,s.n]),v=>v===scale);
   $("sqPat").innerHTML=chipsHtml(pats().map((p,i)=>[i,p.name]),v=>+v===pat);
   $("sqStrRow").hidden=scale!=="minpent";
   $("sqStr").innerHTML=chipsHtml([["off","Off"],["1","From each string's 1st note"],["2","From each string's 2nd note"]],v=>v===str);
+  $("sqSub").innerHTML=chipsHtml(SUBS,v=>+v===sub);
+  $("sqGap").innerHTML=chipsHtml([["0","None"],["1","1"],["2","2"],["3","3"],["4","4"]],v=>+v===gap);
 }
 function opt(){ return scale==="minpent"&&str!=="off"?{step:2,a:str==="2"?1:0}:{}; }
-function regroup(){ groups=build(scale,pats()[pat].steps,opt()); }
+/* every note with its place in beats. Between groups: "gap" notes of rest (0 = straight on);
+   at the turn at least one note's rest. rests = the empty slots, drawn as dashes on the line. */
+let rests=[];
+function layout(){
+  groups=build(scale,pats()[pat].steps,opt()); items=[]; rests=[]; let b=0;
+  groups.forEach((g,gi)=>{
+    if(gi>0){ const n=groups[gi-1].dir!==g.dir?Math.max(gap,1):gap; for(let r=0;r<n;r++){ rests.push(b); b+=1/sub; } }
+    g.notes.forEach((i,ni)=>{ items.push({gi,ni,i,dir:g.dir,b}); b+=1/sub; }); });
+  total=b;
+}
 function lab(i,dir){ const s=syl(scale,i,dir); return LB.html(LB.parts(LB.fromSyl(s),rt,s)); }
 const inl=(i,dir)=>{ const s=syl(scale,i,dir), p=LB.parts(LB.fromSyl(s),rt,s); return p[LB.list()[0]]; };   // overview: main label only
-function drawAll(cur){                                          // the whole sequence, current group marked
+function drawAll(cur){                                          // the whole sequence as text, current group marked
   let turnDone=false;
   $("sqAll").innerHTML=groups.map((g,gi)=>{
     const turn=g.dir==="down"&&!turnDone?(turnDone=true,'<span class="turn">turn</span>'):"";
     return turn+`<span class="g${gi===cur?" on":""}">${g.notes.map(i=>inl(i,g.dir)).join(" ")}</span>`; }).join("");
 }
-function drawGroup(gi,ni){
-  const g=groups[gi]; if(!g){ $("sqGroup").innerHTML=""; return; }
-  $("sqGroup").innerHTML=g.notes.map((i,k)=>`<span class="s${k===ni?" on":""}">${lab(i,g.dir)}</span>`).join("");
+/* the rolling line */
+function drawRoll(){
+  const H=$("sqRoll").clientHeight||200, ps=items.map(x=>semis(scale,x.i)), lo=Math.min(...ps), hi=Math.max(...ps);
+  const y=p=>hi===lo?H/2:H-34-(p-lo)/(hi-lo)*(H-80), X=b=>b*PXB();
+  let h="";
+  for(let b=0;b<=Math.ceil(total);b++) h+=`<div class="sq-bl" style="left:${X(b)}px"></div>`;
+  groups.forEach((g,gi)=>{ const its=items.filter(x=>x.gi===gi), a=X(its[0].b)-PXN*.42, w=X(its[its.length-1].b)-X(its[0].b)+PXN*.84;
+    h+=`<div class="sq-gb${gi%2?" alt":""}" style="left:${a}px;width:${w}px"></div>`; });
+  const tk=items.find(x=>x.dir==="down"); if(tk) h+=`<div class="sq-turn" style="left:${X(tk.b)-PXN*.5}px">TURN</div>`;
+  h+=rests.map(b=>`<div class="sq-r" style="left:${X(b)}px">–</div>`).join("");
+  h+=items.map((x,k)=>`<div class="sq-n" data-k="${k}" style="left:${X(x.b)}px;top:${y(ps[k])}px">${lab(x.i,x.dir)}</div>`).join("");
+  $("sqTrack").innerHTML=h; curK=-1; place(0);
 }
+function place(pos){ const head=$("sqRoll").clientWidth*0.3; $("sqTrack").style.transform=`translateX(${head-pos*PXB()}px)`; }
+function light(k){ if(k===curK) return; const t=$("sqTrack");
+  t.querySelector(`.sq-n[data-k="${curK}"]`)?.classList.remove("on"); t.querySelector(`.sq-n[data-k="${k}"]`)?.classList.add("on"); curK=k; }
 function rest(){
-  regroup(); drawAll(-1); drawGroup(0,-1);
-  $("sqBig").className="sc-big rest"; $("sqBig").innerHTML=lab(groups[0].notes[0],"up");
+  layout(); drawAll(-1); drawRoll();
   $("sqKey").innerHTML=`Press <b>Start</b> to begin`+(LB.has("let")?` · key of <b>${rt.name}</b>`:"")+
     ` · ${groups.length/2} groups up, ${groups.length/2} down`;
 }
-function stop(){
-  clearInterval(timer); cancelAnimationFrame(raf); events=[]; busy=false;
-  $("sqGo").textContent="Start"; $("sqGo").classList.remove("stop"); fresh=true; rest();
-}
-function finish(){ clearInterval(timer); cancelAnimationFrame(raf); events=[]; busy=false;
-  $("sqGo").textContent="Next key"; $("sqGo").classList.remove("stop"); fresh=false; $("sqBig").className="sc-big rest"; drawAll(-1); drawGroup(-1); }
+function halt(){ clearInterval(timer); cancelAnimationFrame(raf); events=[]; busy=false; }
+function stop(){ halt(); $("sqGo").textContent="Start"; $("sqGo").classList.remove("stop"); fresh=true; rest(); }
+function finish(){ halt(); $("sqGo").textContent="Next key"; $("sqGo").classList.remove("stop"); fresh=false; light(-1); drawAll(-1); }
 async function start(){
   const go=$("sqGo");
-  if(!fresh) newRoot(); fresh=false; regroup();
+  if(!fresh){ newRoot(); } fresh=false; layout(); drawAll(-1); drawRoll();
   go.textContent="Loading sounds…"; go.disabled=true; await Pn().load(); go.disabled=false; Pn().audio();
-  const c=Pn().ctx(), seq=[];
-  groups.forEach((g,gi)=>{
-    if(gi>0&&groups[gi-1].dir!==g.dir) seq.push({gap:0.5});      // groups run straight on; only a tiny breath at the turn
-    g.notes.forEach((i,ni)=>seq.push({gi,ni,i,dir:g.dir}));
-  });
+  const c=Pn().ctx(), beat=()=>60/+$("sqBpm").value;
   $("sqKey").innerHTML=`${SCALES[scale].n} in <b>${rt.name}</b> · ${pats()[pat].name}`;
   busy=true; go.textContent="Stop"; go.classList.add("stop");
-  let idx=0, next=c.currentTime+0.15;
-  const sched=()=>{ const beat=60/+$("sqBpm").value;
+  let idx=0, next=c.currentTime+0.6; prev={t:next,b:0,k:-1};       // a short lead-in so the line starts moving first
+  prev.t0=next;
+  const sched=()=>{
     while(next<c.currentTime+0.12){
-      if(idx>=seq.length){ events.push({t:next,end:true}); clearInterval(timer); return; }
-      const e=seq[idx++]; if(e.gap){ next+=beat*e.gap; continue; }
-      Pn().play(root+semis(scale,e.i),next); events.push({t:next,e}); next+=beat;
+      if(idx>=items.length){ events.push({t:next,end:true}); clearInterval(timer); return; }
+      const x=items[idx]; Pn().play(root+semis(scale,x.i),next); events.push({t:next,k:idx});
+      next+=((idx+1<items.length?items[idx+1].b:total)-x.b)*beat(); idx++;
     } };
-  const draw=()=>{ while(events.length&&events[0].t<=c.currentTime){ const x=events.shift(); if(x.end){ finish(); return; }
-      const e=x.e; $("sqBig").className="sc-big"+(e.dir==="down"?" home":""); $("sqBig").innerHTML=lab(e.i,e.dir);
-      drawGroup(e.gi,e.ni); if(e.ni===0) drawAll(e.gi); }
+  const draw=()=>{
+    const now=c.currentTime;
+    while(events.length&&events[0].t<=now){ const e=events.shift(); if(e.end){ place(total); finish(); return; }
+      prev={t:e.t,b:items[e.k].b,k:e.k}; light(e.k); if(items[e.k].ni===0) drawAll(items[e.k].gi); }
+    const nb=prev.k+1<items.length?items[prev.k+1].b:total;    // glide toward the next note, never past it
+    place(Math.min(nb,prev.b+(now-prev.t)/beat()));
     raf=requestAnimationFrame(draw); };
   timer=setInterval(sched,25); sched(); raf=requestAnimationFrame(draw);
 }
@@ -123,9 +146,12 @@ const pick=(el,f)=>el.addEventListener("click",e=>{ const b=e.target.closest("bu
 pick($("sqScale"),v=>{ if(v!==scale){ scale=v; pat=0; newRoot(); } });
 pick($("sqPat"),v=>{ pat=+v; });
 pick($("sqStr"),v=>{ str=v; });
+pick($("sqSub"),v=>{ sub=+v; });
+pick($("sqGap"),v=>{ gap=+v; });
 $("sqBpm").addEventListener("input",()=>{ $("sqBpmV").textContent=$("sqBpm").value+" bpm"; });
 $("sqGo").addEventListener("click",()=>busy?stop():start());
 document.querySelectorAll("[data-back]").forEach(b=>b.addEventListener("click",()=>{ if(busy) stop(); }));
+document.querySelector('[data-ex="exSeq"]').addEventListener("click",()=>requestAnimationFrame(()=>{ if(!busy) rest(); }));  // sizes need it visible
 LB.mount($("sqLabels")); LB.onChange(()=>{ if(!busy) rest(); });
 newRoot(); drawPickers(); rest();
 })();
