@@ -34,10 +34,13 @@ function answers(){
 
 /* ---------- play ---------- */
 let q=null, right=0, total=0, last=0;
-/* tempo: the gap between the two notes is one beat (66 bpm ≈ the old fixed speed) */
-const bpm=$("itBpm"); bpm.addEventListener("input",()=>{ $("itBpmV").textContent=bpm.value+" bpm"; });
-async function sound(){ await P().load(); P().audio(); const t=P().ctx().currentTime+0.05; P().play(q.a,t); P().play(q.b,t+60/+bpm.value); }
-function reset(){ q=null; answers(); $("itNotes").hidden=true; $("itAgain").hidden=true; $("itGo").textContent="Play";
+/* on the flowing line (ear-roll.js): first note shows (it's do), the second is "?" until you've named it */
+const roll=RPMRoll.create($("itRoll"));
+const st=RPMRoll.controls($("itCtl"),{bpm:66,countIn:false,onChange:()=>{ if(q&&!roll.busy()) draw(); }});
+function draw(){ const d=LB.interval(q.n,q.n<0), rt=LB.root(q.a%12,[d]), sub=st.sub;
+  roll.set([{b:0,m:[q.a],html:LB.html(LB.parts("1",rt))},{b:1/sub,m:[q.b],html:LB.html(LB.parts(d,rt)),hidden:!q.done}],{sub,total:2/sub}); }
+function sound(){ draw(); roll.play(st); }
+function reset(){ q=null; roll.stop(); roll.set([],{total:0}); answers(); $("itNotes").hidden=true; $("itAgain").hidden=true; $("itGo").textContent="Play";
   $("itVerdict").innerHTML='<span class="muted">Press <b>Play</b> to hear two notes.</span>'; }
 $("itGo").addEventListener("click",()=>{
   const pool=[...sel]; let n; do{ n=pool[Math.floor(Math.random()*pool.length)]; }while(n===last&&pool.length>1); last=n;
@@ -56,7 +59,7 @@ $("itAgain").addEventListener("click",()=>{ if(q) sound(); });
   q.done=true; b.classList.add("right");
   document.querySelectorAll("#itAnsUp button,#itAnsDown button").forEach(x=>{ if(x!==b) x.disabled=true; });
   $("itVerdict").innerHTML=`<span class="v ok">Correct</span><span class="v">${LONG[Math.abs(n)-1]} ${n>0?"up ↑":"down ↓"}</span>`;
-  notes();
+  notes(); if(roll.busy()) roll.reveal(1,LB.html(LB.parts(LB.interval(q.n,q.n<0),LB.root(q.a%12,[LB.interval(q.n,q.n<0)])))); else draw();
 }));
 /* the two notes, in the chosen labels; first note = do */
 function notes(){
@@ -65,6 +68,6 @@ function notes(){
   $("itNotes").innerHTML=`<span class="lbl">The notes:</span><span class="s">${LB.html(LB.parts("1",rt))}</span><span class="arr">→</span><span class="s">${LB.html(LB.parts(d,rt))}</span>`;
   $("itNotes").hidden=false;
 }
-LB.mount($("itLabels")); LB.onChange(notes);
+LB.mount($("itLabels")); LB.onChange(()=>{ notes(); if(q&&!roll.busy()) draw(); });
 picks(); reset();
 })();

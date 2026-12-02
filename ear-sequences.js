@@ -55,16 +55,12 @@ const text=(k,g)=>g.map(x=>x.notes.map(i=>syl(k,i,x.dir)).join(" ")).join(", ");
 window.RPMSeq={SCALES,SETS,build,syl,semis,text};
 if(typeof document==="undefined"||!document.getElementById("exSeq")) return;   // generator only (tests)
 
-/* ---------- screen ----------
-   One line flows right to left past a fixed marker, in time (Guitar Pro style). Notes sit higher or lower
-   by pitch; beat lines show the rhythm. Tempo = beats per minute; Notes = how many notes per beat. */
-const $=id=>document.getElementById(id), LB=window.RPMLabels, Pn=()=>window.RPMPiano;
-const SUBS=[["1","Quarter notes"],["2","8th notes"],["3","Triplets"],["4","16th notes"]];
-const PXN=64;                                                   // px between two notes, whatever the note value
-let met=true, countIn=true;                                     // metronome + one-bar count-in, both On/Off
-let scale="major", pat=0, str="off", sub=1, gap=0, groups=[], items=[], total=0, rt=null, root=0, fresh=false, lastRoot=-1;
-let timer=0, raf=0, events=[], busy=false, prev=null, curK=-1;
-const pats=()=>SETS[SCALES[scale].set], PXB=()=>PXN*sub;      // px per beat
+/* ---------- screen: pickers + the shared flowing line (ear-roll.js) ---------- */
+const $=id=>document.getElementById(id), LB=window.RPMLabels;
+let scale="major", pat=0, str="off", gap=0, groups=[], rt=null, root=0, fresh=false, lastRoot=-1;
+const pats=()=>SETS[SCALES[scale].set];
+const roll=RPMRoll.create($("sqRoll"));
+const st=RPMRoll.controls($("sqCtl"),{bpm:80,onChange:k=>{ if(k==="sub"&&!roll.busy()) rest(); }});
 function newRoot(){ let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); lastRoot=r; root=r;
   const S=SCALES[scale], degs=[...new Set([...S.up,...S.down].map(LB.fromSyl))]; rt=LB.root(r%12,degs); fresh=true; }
 function chipsHtml(list,isOn){ return list.map(([v,l])=>`<button data-v="${v}" aria-pressed="${isOn(v)}">${l}</button>`).join(""); }
@@ -73,22 +69,9 @@ function drawPickers(){
   $("sqPat").innerHTML=chipsHtml(pats().map((p,i)=>[i,p.name]),v=>+v===pat);
   $("sqStrRow").hidden=scale!=="minpent";
   $("sqStr").innerHTML=chipsHtml([["off","Off"],["1","From each string's 1st note"],["2","From each string's 2nd note"]],v=>v===str);
-  $("sqSub").innerHTML=chipsHtml(SUBS,v=>+v===sub);
-  $("sqMet").innerHTML=chipsHtml([["1","On"],["0","Off"]],v=>(v==="1")===met);
-  $("sqCount").innerHTML=chipsHtml([["1","On"],["0","Off"]],v=>(v==="1")===countIn);
   $("sqGap").innerHTML=chipsHtml([["0","None"],["1","1"],["2","2"],["3","3"],["4","4"]],v=>+v===gap);
 }
 function opt(){ return scale==="minpent"&&str!=="off"?{step:2,a:str==="2"?1:0}:{}; }
-/* every note with its place in beats. Between groups: "gap" notes of rest (0 = straight on);
-   at the turn at least one note's rest. rests = the empty slots, drawn as dashes on the line. */
-let rests=[];
-function layout(){
-  groups=build(scale,pats()[pat].steps,opt()); items=[]; rests=[]; let b=0;
-  groups.forEach((g,gi)=>{
-    if(gi>0){ const n=groups[gi-1].dir!==g.dir?Math.max(gap,1):gap; for(let r=0;r<n;r++){ rests.push(b); b+=1/sub; } }
-    g.notes.forEach((i,ni)=>{ items.push({gi,ni,i,dir:g.dir,b}); b+=1/sub; }); });
-  total=b;
-}
 function lab(i,dir){ const s=syl(scale,i,dir); return LB.html(LB.parts(LB.fromSyl(s),rt,s)); }
 const inl=(i,dir)=>{ const s=syl(scale,i,dir), p=LB.parts(LB.fromSyl(s),rt,s); return p[LB.list()[0]]; };   // overview: main label only
 function drawAll(cur){                                          // the whole sequence as text, current group marked
@@ -97,76 +80,39 @@ function drawAll(cur){                                          // the whole seq
     const turn=g.dir==="down"&&!turnDone?(turnDone=true,'<span class="turn">turn</span>'):"";
     return turn+`<span class="g${gi===cur?" on":""}">${g.notes.map(i=>inl(i,g.dir)).join(" ")}</span>`; }).join("");
 }
-/* the rolling line */
-function drawRoll(){
-  const H=$("sqRoll").clientHeight||200, ps=items.map(x=>semis(scale,x.i)), lo=Math.min(...ps), hi=Math.max(...ps);
-  const y=p=>hi===lo?H/2:H-34-(p-lo)/(hi-lo)*(H-80), X=b=>b*PXB();
-  let h="";
-  for(let b=0;b<=Math.ceil(total);b++) h+=`<div class="sq-bl${b%4===0?" bar":""}" style="left:${X(b)}px"></div>`;
-  groups.forEach((g,gi)=>{ const its=items.filter(x=>x.gi===gi), a=X(its[0].b)-PXN*.42, w=X(its[its.length-1].b)-X(its[0].b)+PXN*.84;
-    h+=`<div class="sq-gb${gi%2?" alt":""}" style="left:${a}px;width:${w}px"></div>`; });
-  const tk=items.find(x=>x.dir==="down"); if(tk) h+=`<div class="sq-turn" style="left:${X(tk.b)-PXN*.5}px">TURN</div>`;
-  h+=rests.map(b=>`<div class="sq-r" style="left:${X(b)}px">–</div>`).join("");
-  h+=items.map((x,k)=>`<div class="sq-n" data-k="${k}" style="left:${X(x.b)}px;top:${y(ps[k])}px">${lab(x.i,x.dir)}</div>`).join("");
-  $("sqTrack").innerHTML=h; curK=-1; place(0);
+/* notes in beats: "gap" notes of rest between groups (0 = straight on), at least one at the turn */
+function layout(){
+  groups=build(scale,pats()[pat].steps,opt());
+  const sub=st.sub, items=[], rests=[], marks=[]; let b=0;
+  groups.forEach((g,gi)=>{
+    if(gi>0){ const turn=groups[gi-1].dir!==g.dir, n=turn?Math.max(gap,1):gap;
+      if(turn) marks.push({b:b+(n-1)/(2*sub),text:"TURN"});      // over the middle of the rest
+      for(let r=0;r<n;r++){ rests.push(b); b+=1/sub; } }
+    g.notes.forEach((i,ni)=>{ items.push({b,m:[root+semis(scale,i)],html:lab(i,g.dir),g:gi,gi,ni}); b+=1/sub; }); });
+  roll.set(items,{sub,total:b,rests,marks});
 }
-function place(pos){ const head=$("sqRoll").clientWidth*0.3; $("sqTrack").style.transform=`translateX(${head-pos*PXB()}px)`; }
-function light(k){ if(k===curK) return; const t=$("sqTrack");
-  t.querySelector(`.sq-n[data-k="${curK}"]`)?.classList.remove("on"); t.querySelector(`.sq-n[data-k="${k}"]`)?.classList.add("on"); curK=k; }
 function rest(){
-  layout(); drawAll(-1); drawRoll();
+  layout(); drawAll(-1);
   $("sqKey").innerHTML=`Press <b>Start</b> to begin`+(LB.has("let")?` · key of <b>${rt.name}</b>`:"")+
     ` · ${groups.length/2} groups up, ${groups.length/2} down`;
 }
-function halt(){ clearInterval(timer); cancelAnimationFrame(raf); events=[]; busy=false; }
-function stop(){ halt(); $("sqGo").textContent="Start"; $("sqGo").classList.remove("stop"); fresh=true; rest(); }
-function finish(){ halt(); $("sqGo").textContent="Next key"; $("sqGo").classList.remove("stop"); fresh=false; light(-1); drawAll(-1); }
+function stop(){ roll.stop(); $("sqGo").textContent="Start"; $("sqGo").classList.remove("stop"); fresh=true; rest(); }
 async function start(){
   const go=$("sqGo");
-  if(!fresh){ newRoot(); } fresh=false; layout(); drawAll(-1); drawRoll();
-  go.textContent="Loading sounds…"; go.disabled=true; await Pn().load(); go.disabled=false; Pn().audio();
-  const c=Pn().ctx(), beat=()=>60/+$("sqBpm").value;
+  if(!fresh) newRoot(); fresh=false; layout(); drawAll(-1);
   $("sqKey").innerHTML=`${SCALES[scale].n} in <b>${rt.name}</b> · ${pats()[pat].name}`;
-  busy=true; go.textContent="Stop"; go.classList.add("stop");
-  /* one timeline in beats: clicks on every beat (accent every 4), the notes, and a 4-click count-in before 0 */
-  const tl=[]; if(countIn) for(let b=-4;b<0;b++) tl.push({b,click:true,acc:b===-4});
-  for(let b=0;b<Math.ceil(total-1e-9);b++) tl.push({b,click:true,acc:b%4===0,metro:true});
-  items.forEach((x,k)=>tl.push({b:x.b,k})); tl.sort((a,z)=>a.b-z.b||(a.click?-1:1));
-  let idx=0, next=c.currentTime+0.3; prev={t:next,b:tl[0].b,k:-1};
-  const sched=()=>{
-    while(next<c.currentTime+0.12){
-      if(idx>=tl.length){ next+=(total-tl[tl.length-1].b)*beat(); events.push({t:next,end:true}); clearInterval(timer); return; }
-      const x=tl[idx];
-      if(x.click){ if(!x.metro||met) click(c,next,x.acc); }
-      else{ Pn().play(root+semis(scale,items[x.k].i),next); events.push({t:next,k:x.k}); }
-      if(idx+1<tl.length) next+=(tl[idx+1].b-x.b)*beat(); idx++;
-    } };
-  const draw=()=>{
-    const now=c.currentTime;
-    while(events.length&&events[0].t<=now){ const e=events.shift(); if(e.end){ place(total); finish(); return; }
-      prev={t:e.t,b:items[e.k].b,k:e.k}; light(e.k); if(items[e.k].ni===0) drawAll(items[e.k].gi); }
-    const nb=prev.k+1<items.length?items[prev.k+1].b:total;    // glide toward the next note, never past it
-    place(Math.min(nb,prev.b+(now-prev.t)/beat()));
-    raf=requestAnimationFrame(draw); };
-  timer=setInterval(sched,25); sched(); raf=requestAnimationFrame(draw);
+  go.textContent="Stop"; go.classList.add("stop");
+  roll.play(st,{onNote:(k,x)=>{ if(x.ni===0) drawAll(x.gi); },
+    onEnd:()=>{ go.textContent="Next key"; go.classList.remove("stop"); drawAll(-1); }});
 }
-/* metronome click: short blip, higher on the 1 of each bar */
-function click(c,t,acc){ const o=c.createOscillator(), g=c.createGain();
-  o.frequency.value=acc?1760:1180; g.gain.setValueAtTime(acc?0.32:0.2,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.05);
-  o.connect(g).connect(c.destination); o.start(t); o.stop(t+0.06); }
 const pick=(el,f)=>el.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; f(b.dataset.v); drawPickers(); stop(); });
 pick($("sqScale"),v=>{ if(v!==scale){ scale=v; pat=0; newRoot(); } });
 pick($("sqPat"),v=>{ pat=+v; });
 pick($("sqStr"),v=>{ str=v; });
-pick($("sqSub"),v=>{ sub=+v; });
 pick($("sqGap"),v=>{ gap=+v; });
-/* metronome / count-in switch without stopping the music */
-[["sqMet",v=>{ met=v==="1"; }],["sqCount",v=>{ countIn=v==="1"; }]].forEach(([id,f])=>$(id).addEventListener("click",e=>{
-  const b=e.target.closest("button"); if(!b) return; f(b.dataset.v); drawPickers(); }));
-$("sqBpm").addEventListener("input",()=>{ $("sqBpmV").textContent=$("sqBpm").value+" bpm"; });
-$("sqGo").addEventListener("click",()=>busy?stop():start());
-document.querySelectorAll("[data-back]").forEach(b=>b.addEventListener("click",()=>{ if(busy) stop(); }));
-document.querySelector('[data-ex="exSeq"]').addEventListener("click",()=>requestAnimationFrame(()=>{ if(!busy) rest(); }));  // sizes need it visible
-LB.mount($("sqLabels")); LB.onChange(()=>{ if(!busy) rest(); });
+$("sqGo").addEventListener("click",()=>roll.busy()?stop():start());
+document.querySelectorAll("[data-back]").forEach(b=>b.addEventListener("click",()=>{ if(roll.busy()) stop(); }));
+document.querySelector('[data-ex="exSeq"]').addEventListener("click",()=>requestAnimationFrame(()=>{ if(!roll.busy()) rest(); }));  // sizes need it visible
+LB.mount($("sqLabels")); LB.onChange(()=>{ if(!roll.busy()) rest(); });
 newRoot(); drawPickers(); rest();
 })();

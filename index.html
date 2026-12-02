@@ -306,17 +306,35 @@ main .muted{max-width:70ch}
 .ch-sing{display:flex;gap:8px;align-items:flex-end}
 .ch-sing .lbl{font-weight:600;color:var(--muted);margin-right:6px;align-self:center}
 .ch-sing span.s{font:800 30px var(--display);padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;transition:background .08s,color .08s}
-.sq-roll{position:relative;height:210px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#fff}
-.sq-track{position:absolute;inset:0;will-change:transform}
-.sq-head{position:absolute;top:0;bottom:0;left:30%;width:2px;margin-left:-1px;background:var(--accent);opacity:.55}
-.sq-bl{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
-.sq-bl.bar{width:2px;background:var(--muted);opacity:.35}
-.sq-gb{position:absolute;top:14px;bottom:14px;border-radius:10px;background:var(--soft);opacity:.55}
-.sq-gb.alt{opacity:.25}
-.sq-turn{position:absolute;top:4px;font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--accent);transform:translateX(-50%)}
-.sq-r{position:absolute;top:50%;transform:translate(-50%,-50%);font:700 20px var(--display);color:var(--line)}
-.sq-n{position:absolute;transform:translate(-50%,-50%);font:800 22px var(--display);color:var(--muted);transition:color .08s,transform .08s;white-space:nowrap}
-.sq-n.on{color:var(--accent);transform:translate(-50%,-50%) scale(1.25)}
+.roll{position:relative;height:210px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#fff}
+.roll-track{position:absolute;inset:0;will-change:transform}
+.roll-head{position:absolute;top:0;bottom:0;left:30%;width:2px;margin-left:-1px;background:var(--accent);opacity:.55}
+.roll-bl{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.roll-bl.bar{width:2px;background:var(--muted);opacity:.35}
+.roll-gb{position:absolute;top:14px;bottom:14px;border-radius:10px;background:var(--soft);opacity:.55}
+.roll-gb.alt{opacity:.25}
+.roll-mark{position:absolute;top:4px;font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--accent);transform:translateX(-50%);white-space:nowrap}
+.roll-r{position:absolute;top:50%;transform:translate(-50%,-50%);font:700 20px var(--display);color:var(--line)}
+.roll-n{position:absolute;transform:translate(-50%,-50%);font:800 22px var(--display);color:var(--muted);transition:color .08s,transform .08s;white-space:nowrap}
+.roll-n.on{color:var(--fg);transform:translate(-50%,-50%) scale(1.25)}
+.roll-n.char{color:var(--accent)}
+.roll-n.on.char{color:var(--accent)}
+.roll-n.home{opacity:.6}
+.roll-n.q{color:var(--line)}
+.roll-n.sing{font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.roll-ctl{display:flex;flex-direction:column;gap:22px}
+.roll-stack{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.8em}
+.md-groups{display:flex;flex-direction:column;gap:14px}
+.group-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.mode-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.mode-grid button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:600}
+.mode-grid button small{font-weight:500;color:var(--muted);font-size:12px}
+.mode-grid button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.mode-grid button[aria-pressed="true"] small{color:var(--on-accent);opacity:.85}
+.mode-grid button:hover:where(:not([aria-pressed="true"])){border-color:var(--accent)}
+.link{background:none;border:0;padding:0;color:var(--muted);font-size:12px;cursor:pointer;text-decoration:underline}
+.md-pool summary{cursor:pointer;font-size:14px;color:var(--muted)}
+.md-pool summary b{color:var(--fg)}
 .sq-all{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted);line-height:1.5}
 .sq-all .g{white-space:nowrap}
 .sq-all .g.on{color:var(--fg);font-weight:700}
@@ -426,14 +444,12 @@ main .muted{max-width:70ch}
         <div><div class="label" style="margin-bottom:8px">Chords</div><div class="chips" id="chKinds"></div></div>
         <div><div class="label" style="margin-bottom:8px">Positions</div><div class="chips" id="chInvs"></div></div>
         <div><div class="label" style="margin-bottom:8px">Played</div><div class="chips" id="chHow"></div></div>
-        <div class="tempo">
-          <div class="tempo-row"><span class="label">Tempo</span><b id="chBpmV">108 bpm</b></div>
-          <input type="range" id="chBpm" min="40" max="160" step="2" value="108" aria-label="Tempo">
-        </div>
+        <div id="chCtl"></div>
         <div class="head-row" style="display:flex;justify-content:space-between;align-items:baseline">
           <div class="label">Which chord?</div><div class="muted" id="chScore" style="font-size:14px"></div>
         </div>
         <div class="ch-verdict" id="chVerdict"><span class="muted">Press <b>Play</b> to hear a chord.</span></div>
+        <div id="chRoll"></div>
         <div class="ch-ans" id="chAnsK"></div>
         <div class="ch-ans" id="chAnsI"></div>
         <div class="ch-sing" id="chSing" hidden></div>
@@ -450,14 +466,12 @@ main .muted{max-width:70ch}
         <div><div class="label" style="margin-bottom:8px">7th chords</div><div class="chips" id="s7Kinds"></div></div>
         <div><div class="label" style="margin-bottom:8px">Positions</div><div class="chips" id="s7Invs"></div></div>
         <div><div class="label" style="margin-bottom:8px">Played</div><div class="chips" id="s7How"></div></div>
-        <div class="tempo">
-          <div class="tempo-row"><span class="label">Tempo</span><b id="s7BpmV">108 bpm</b></div>
-          <input type="range" id="s7Bpm" min="40" max="160" step="2" value="108" aria-label="Tempo">
-        </div>
+        <div id="s7Ctl"></div>
         <div class="head-row" style="display:flex;justify-content:space-between;align-items:baseline">
           <div class="label">Which chord?</div><div class="muted" id="s7Score" style="font-size:14px"></div>
         </div>
         <div class="ch-verdict" id="s7Verdict"><span class="muted">Press <b>Play</b> to hear a chord.</span></div>
+        <div id="s7Roll"></div>
         <div class="ch-ans" id="s7AnsK"></div>
         <div class="ch-ans" id="s7AnsI"></div>
         <div class="ch-sing" id="s7Sing" hidden></div>
@@ -473,15 +487,13 @@ main .muted{max-width:70ch}
         <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="itLabels"></div></div>
         <div><div class="label" style="margin-bottom:8px">Intervals up ↑</div><div class="chips" id="itUp"></div></div>
         <div><div class="label" style="margin-bottom:8px">Intervals down ↓</div><div class="chips" id="itDown"></div></div>
-        <div class="tempo">
-          <div class="tempo-row"><span class="label">Tempo</span><b id="itBpmV">66 bpm</b></div>
-          <input type="range" id="itBpm" min="40" max="160" step="2" value="66" aria-label="Tempo">
-        </div>
+        <div id="itCtl"></div>
         <div class="controls" id="itQuick"><button class="btn ghost" data-q="all">All</button><button class="btn ghost" data-q="up">Up only</button><button class="btn ghost" data-q="down">Down only</button></div>
         <div class="head-row" style="display:flex;justify-content:space-between;align-items:baseline">
           <div class="label">Which interval?</div><div class="muted" id="itScore" style="font-size:14px"></div>
         </div>
         <div class="ch-verdict" id="itVerdict"></div>
+        <div id="itRoll"></div>
         <div style="display:flex;flex-direction:column;gap:8px">
           <div class="label">Up ↑</div><div class="iv-ans" id="itAnsUp"></div>
           <div class="label">Down ↓</div><div class="iv-ans" id="itAnsDown"></div>
@@ -492,10 +504,32 @@ main .muted{max-width:70ch}
       <p class="how"><b>How to practise:</b> pick a few intervals to start, like <b>M3</b> and <b>P5</b> going up. Listen, name the interval, then sing the two notes. Add more as they get easy, then add the same ones going down.</p>
     </div>
 
-    <!-- MODES · the Mode Ear Trainer page, shown inside the app (ear-trainer/?embed) -->
+    <!-- MODES · Mode Ear Trainer on the flowing line (ear-modes.js) -->
     <div id="exModes" class="ex" hidden>
       <button class="back" data-back>← Ear &amp; singing</button>
-      <iframe id="modesFrame" title="Mode Ear Trainer" style="width:100%;border:0;display:block;min-height:600px"></iframe>
+      <div class="iv-modes" id="mdTabs"><button data-t="practice" aria-pressed="true">Practice</button><button data-t="quiz" aria-pressed="false">Quiz</button></div>
+      <div class="card ex-card">
+        <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="mdLabels"></div></div>
+        <div><div class="label" style="margin-bottom:8px">Direction</div><div class="chips" id="mdDir"></div></div>
+        <div id="mdCtl"></div>
+        <div id="mdPractice" style="display:flex;flex-direction:column;gap:22px">
+          <div id="mdModes" class="md-groups"></div>
+          <div class="stage"><div class="key" id="mdKey"></div></div>
+          <div id="mdRoll"></div>
+          <div class="controls"><button class="btn sc-go" id="mdGo">Start</button></div>
+        </div>
+        <div id="mdQuiz" hidden style="display:flex;flex-direction:column;gap:22px">
+          <details class="md-pool"><summary>Quiz on <b id="mdPoolSum"></b> <span class="muted">· change</span></summary><div id="mdPool" class="md-groups" style="margin-top:12px"></div></details>
+          <div class="head-row" style="display:flex;justify-content:space-between;align-items:baseline">
+            <div class="label">Which scale was it?</div><div class="muted" id="mdScore" style="font-size:14px">First try: <b>0 / 0</b></div>
+          </div>
+          <div class="ch-verdict" id="mdVerdict"></div>
+          <div class="ch-ans" id="mdAns"></div>
+          <div id="mdQRoll"></div>
+          <div class="controls"><button class="btn" id="mdQGo">Play</button><button class="btn ghost" id="mdQAgain" hidden>Play again</button></div>
+        </div>
+      </div>
+      <p class="how"><b>How to practise:</b> sing each note as it reaches the line. The coloured notes are the ones that give the scale its sound, so lean into them. Stay on one scale until it comes easily. <b>Quiz:</b> listen, sing it back, then pick the scale; the notes appear once you've answered.</p>
     </div>
 
     <!-- SEQUENCES · singing patterns up and down a scale (ear-sequences.js; the list lives in singing-sequences.md) -->
@@ -506,18 +540,10 @@ main .muted{max-width:70ch}
         <div><div class="label" style="margin-bottom:8px">Scale</div><div class="chips" id="sqScale"></div></div>
         <div><div class="label" style="margin-bottom:8px">Pattern</div><div class="chips" id="sqPat"></div></div>
         <div id="sqStrRow"><div class="label" style="margin-bottom:8px">String by string (two notes per string)</div><div class="chips" id="sqStr"></div></div>
-        <div><div class="label" style="margin-bottom:8px">Notes</div><div class="chips" id="sqSub"></div></div>
         <div><div class="label" style="margin-bottom:8px">Rest between groups (in notes)</div><div class="chips" id="sqGap"></div></div>
-        <div style="display:flex;gap:28px;flex-wrap:wrap">
-          <div><div class="label" style="margin-bottom:8px">Metronome</div><div class="chips" id="sqMet"></div></div>
-          <div><div class="label" style="margin-bottom:8px">Count-in (1 bar)</div><div class="chips" id="sqCount"></div></div>
-        </div>
-        <div class="tempo">
-          <div class="tempo-row"><span class="label">Tempo</span><b id="sqBpmV">80 bpm</b></div>
-          <input type="range" id="sqBpm" min="40" max="160" step="2" value="80" aria-label="Tempo">
-        </div>
+        <div id="sqCtl"></div>
         <div class="stage"><div class="key" id="sqKey"></div></div>
-        <div class="sq-roll" id="sqRoll"><div class="sq-track" id="sqTrack"></div><div class="sq-head"></div></div>
+        <div id="sqRoll"></div>
         <div class="controls"><button class="btn sc-go" id="sqGo">Start</button></div>
         <div class="sq-all" id="sqAll"></div>
       </div>
@@ -533,15 +559,9 @@ main .muted{max-width:70ch}
           <div class="label" style="margin-bottom:8px">Pick the last note</div>
           <div class="deg-pick" id="scLast"></div>
         </div>
-        <div class="tempo">
-          <div class="tempo-row"><span class="label">Tempo</span><b id="scBpmV">80 bpm</b></div>
-          <input type="range" id="scBpm" min="40" max="160" step="2" value="80" aria-label="Tempo">
-        </div>
-        <div class="stage">
-          <div class="key" id="scKey">Press <b>Start</b> to begin</div>
-          <div class="sc-big"><span id="scSyl">do</span><small id="scNum"></small></div>
-        </div>
-        <div class="sc-strip" id="scStrip"></div>
+        <div id="scCtl"></div>
+        <div class="stage"><div class="key" id="scKey"></div></div>
+        <div id="scRoll"></div>
         <div class="controls"><button class="btn sc-go" id="scGo">Start</button></div>
       </div>
       <p class="how"><b>How to practise:</b> sing along with every pair: <b>do re, do mi, do fa…</b> Each note is played right after do, so you learn how far it sits from home. When it reaches your last note it turns around and comes back down. Start with a low last note like <b>mi</b>, and move it up as the pairs get easy.</p>
@@ -742,23 +762,22 @@ fetch("interval-songs.md").then(r=>r.text()).then(md=>{
   }</div></div>`).join("");
 }).catch(()=>{ $("songCols").innerHTML='<div class="muted">Could not load the song list.</div>'; });
 /* ear-training menu ⇄ exercise */
-/* Modes lives in its own page; load it the first time it's opened, size it to its content */
-addEventListener("message",e=>{ if(e.data&&e.data.rpmEarH) $("modesFrame").style.height=e.data.rpmEarH+"px"; });
 $("earMenu").addEventListener("click",e=>{ const b=e.target.closest("[data-ex]"); if(!b) return;
-  if(b.dataset.ex==="exModes"&&!$("modesFrame").src) $("modesFrame").src="ear-trainer/?embed";
+
   $("earMenu").hidden=true; $(b.dataset.ex).hidden=false; window.scrollTo(0,0); });
 document.querySelectorAll("[data-back]").forEach(b=>b.addEventListener("click",()=>{
-  document.querySelectorAll(".ex").forEach(x=>x.hidden=true); $("earMenu").hidden=false; window.scSTOP&&window.scSTOP();
-  try{ $("modesFrame").contentWindow.postMessage("rpmStop","*"); }catch(e){} }));
+  document.querySelectorAll(".ex").forEach(x=>x.hidden=true); $("earMenu").hidden=false; window.scSTOP&&window.scSTOP(); }));
 $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory(); });
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
 <script src="ear-labels.js"></script>
+<script src="ear-roll.js"></script>
 <script src="ear-scales.js"></script>
 <script src="ear-intervals.js"></script>
 <script src="ear-chords.js"></script>
 <script src="ear-itrainer.js"></script>
 <script src="ear-sequences.js"></script>
+<script src="ear-modes.js"></script>
 </body>
 </html>

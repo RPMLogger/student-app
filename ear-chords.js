@@ -61,18 +61,22 @@ let sk=[0,0], si=[0,0];
 function score(){ $("chScore").innerHTML=`First try · chord: <b>${sk[0]} / ${sk[1]}</b>`+(invs.size>1?` · position: <b>${si[0]} / ${si[1]}</b>`:""); }
 score();
 
-/* ---------- play ---------- */
-let q=null, timers=[], redraw=null;
-/* tempo: one beat = one note when broken or sung (108 bpm ≈ the old fixed speed) */
-const bpm=$("chBpm"), beat=()=>60/+bpm.value;
-bpm.addEventListener("input",()=>{ $("chBpmV").textContent=bpm.value+" bpm"; });
-LB.mount($("chLabels")); LB.onChange(()=>{ if(redraw&&!$("chSing").hidden) redraw(); });
-async function sound(notes,mode){
-  await P().load(); P().audio(); const c=P().ctx(), b=beat(); let t=c.currentTime+0.05;
-  if(mode!=="block"){ notes.forEach((m,i)=>P().play(m,t+i*b)); t+=notes.length*b+b*0.6; }
-  if(mode!=="broken"){ notes.forEach(m=>P().play(m,t)); }
+/* ---------- play, on the flowing line (ear-roll.js) ----------
+   Broken = one note per slot, bottom up. Block = all notes in one slot. Both = broken, a rest, then block.
+   Notes show as "?" until you've named the chord; then their labels appear. */
+let q=null, redraw=null, labs=null;
+const roll=RPMRoll.create($("chRoll"));
+const st=RPMRoll.controls($("chCtl"),{bpm:108,countIn:false,onChange:()=>{ if(q&&!roll.busy()) draw(how); }});
+LB.mount($("chLabels")); LB.onChange(()=>{ if(redraw&&!$("chSing").hidden) redraw(); if(q&&!roll.busy()) draw(how); });
+function draw(mode){
+  const sub=st.sub, items=[], rests=[]; let b=0; const hid=!labs, L=labs||[];
+  if(mode!=="block"){ q.notes.forEach((m,i)=>{ items.push({b,m:[m],html:L[i]||"",hidden:hid,g:0}); b+=1/sub; }); }
+  if(mode==="both"){ rests.push(b); b+=1/sub; }
+  if(mode!=="broken"){ items.push({b,m:q.notes.slice(),html:`<span class="roll-stack">${L.slice().reverse().join("")}</span>`,hidden:hid,g:1}); b+=1/sub; }
+  roll.set(items,{sub,total:b,rests});
 }
-function reset(){ q=null; redraw=null; $("chAnsK").innerHTML=""; $("chAnsI").innerHTML=""; $("chSing").hidden=true;
+function sound(mode){ draw(mode); roll.play(st); }
+function reset(){ q=null; redraw=null; labs=null; roll.stop(); roll.set([],{total:0}); $("chAnsK").innerHTML=""; $("chAnsI").innerHTML=""; $("chSing").hidden=true;
   $("chAgain").hidden=true; $("chSingBtn").hidden=true; $("chGo").textContent="Play";
   $("chVerdict").innerHTML='<span class="muted">Press <b>Play</b> to hear a chord.</span>'; score(); }
 
@@ -80,14 +84,14 @@ $("chGo").addEventListener("click",()=>{
   const ks=[...kinds], is=[...invs];
   const k=ks[Math.floor(Math.random()*ks.length)], inv=is[Math.floor(Math.random()*is.length)];
   const v=voice(k,inv), bass=45+Math.floor(Math.random()*11);          // bass A2..G3, top stays ≤ F#4
-  q={k,inv,v,notes:v.iv.map(x=>bass+x),sig:v.iv.join(","),kDone:false,iDone:false,kTried:false,iTried:false};
+  q={k,inv,v,notes:v.iv.map(x=>bass+x),sig:v.iv.join(","),kDone:false,iDone:false,kTried:false,iTried:false}; labs=null;
   $("chAnsK").innerHTML=ks.map(x=>`<button data-k="${x}">${KINDS[x].n}</button>`).join("");
   $("chAnsI").innerHTML=is.length>1?is.map(i=>`<button data-i="${i}" disabled>${INVS[i]}</button>`).join(""):"";
   $("chVerdict").innerHTML='<span class="muted">Which chord was it?</span>';
   $("chSing").hidden=true; $("chSingBtn").hidden=true; $("chAgain").hidden=false; $("chGo").textContent="Next";
-  sound(q.notes,how);
+  sound(how);
 });
-$("chAgain").addEventListener("click",()=>{ if(q) sound(q.notes,how); });
+$("chAgain").addEventListener("click",()=>{ if(q) sound(how); });
 
 /* ---------- answers ---------- */
 let okInvs=[];
@@ -119,16 +123,13 @@ function finish(allPositionsSame){
   $("chVerdict").innerHTML=`<span class="v ok">Correct</span><span class="v">${KINDS[q.ansK].n}${pos}</span>${alt}`;
   /* labels: syllables as written above, numbers from the chord's root, letters spelled from that root */
   const rp=q.notes[0]-KINDS[q.ansK].iv[q.ansI], degs=v.syl.map(x=>LB.fromSyl(x)), rt=LB.root(rp%12,degs);
-  redraw=()=>{ $("chSing").innerHTML=`<span class="lbl">Sing, bottom up:</span>`+
-    v.syl.map((s,i)=>`<span class="s" data-i="${i}">${LB.html(LB.parts(degs[i],rt,s))}</span>`).join(""); };
+  redraw=()=>{ labs=v.syl.map((s,i)=>LB.html(LB.parts(degs[i],rt,s)));
+    $("chSing").innerHTML=`<span class="lbl">Sing, bottom up:</span>`+labs.map((h,i)=>`<span class="s" data-i="${i}">${h}</span>`).join(""); };
   redraw(); $("chSing").hidden=false; $("chSingBtn").hidden=false;
+  if(roll.busy()){ if(how!=="block") labs.forEach((h,i)=>roll.reveal(i,h));
+    if(how!=="broken") roll.reveal(how==="block"?0:q.notes.length,`<span class="roll-stack">${labs.slice().reverse().join("")}</span>`); }
+  else draw(how);
 }
-$("chSingBtn").addEventListener("click",async()=>{
-  if(!q) return; timers.forEach(clearTimeout); timers=[];
-  await P().load(); P().audio(); const c=P().ctx(), t=c.currentTime+0.05, gap=beat()*1.6;
-  q.notes.forEach((m,i)=>{ P().play(m,t+i*gap);
-    timers.push(setTimeout(()=>$("chSing").querySelectorAll(".s").forEach(s=>s.classList.toggle("on",+s.dataset.i===i)),(i*gap+0.05)*1000)); });
-  timers.push(setTimeout(()=>$("chSing").querySelectorAll(".s").forEach(s=>s.classList.remove("on")),(q.notes.length*gap+0.6)*1000));
-});
+$("chSingBtn").addEventListener("click",()=>{ if(q&&labs) sound("broken"); });
 }
 })();
