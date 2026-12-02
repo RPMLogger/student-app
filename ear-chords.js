@@ -63,10 +63,13 @@ score();
 
 /* ---------- play ---------- */
 let q=null, timers=[], redraw=null;
+/* tempo: one beat = one note when broken or sung (108 bpm ≈ the old fixed speed) */
+const bpm=$("chBpm"), beat=()=>60/+bpm.value;
+bpm.addEventListener("input",()=>{ $("chBpmV").textContent=bpm.value+" bpm"; });
 LB.mount($("chLabels")); LB.onChange(()=>{ if(redraw&&!$("chSing").hidden) redraw(); });
 async function sound(notes,mode){
-  await P().load(); P().audio(); const c=P().ctx(); let t=c.currentTime+0.05;
-  if(mode!=="block"){ notes.forEach((m,i)=>P().play(m,t+i*0.55)); t+=notes.length*0.55+0.35; }
+  await P().load(); P().audio(); const c=P().ctx(), b=beat(); let t=c.currentTime+0.05;
+  if(mode!=="block"){ notes.forEach((m,i)=>P().play(m,t+i*b)); t+=notes.length*b+b*0.6; }
   if(mode!=="broken"){ notes.forEach(m=>P().play(m,t)); }
 }
 function reset(){ q=null; redraw=null; $("chAnsK").innerHTML=""; $("chAnsI").innerHTML=""; $("chSing").hidden=true;
@@ -122,7 +125,7 @@ function finish(allPositionsSame){
 }
 $("chSingBtn").addEventListener("click",async()=>{
   if(!q) return; timers.forEach(clearTimeout); timers=[];
-  await P().load(); P().audio(); const c=P().ctx(), t=c.currentTime+0.05, gap=0.9;
+  await P().load(); P().audio(); const c=P().ctx(), t=c.currentTime+0.05, gap=beat()*1.6;
   q.notes.forEach((m,i)=>{ P().play(m,t+i*gap);
     timers.push(setTimeout(()=>$("chSing").querySelectorAll(".s").forEach(s=>s.classList.toggle("on",+s.dataset.i===i)),(i*gap+0.05)*1000)); });
   timers.push(setTimeout(()=>$("chSing").querySelectorAll(".s").forEach(s=>s.classList.remove("on")),(q.notes.length*gap+0.6)*1000));

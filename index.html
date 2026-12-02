@@ -402,6 +402,10 @@ main .muted{max-width:70ch}
         <div><div class="label" style="margin-bottom:8px">Chords</div><div class="chips" id="chKinds"></div></div>
         <div><div class="label" style="margin-bottom:8px">Positions</div><div class="chips" id="chInvs"></div></div>
         <div><div class="label" style="margin-bottom:8px">Played</div><div class="chips" id="chHow"></div></div>
+        <div class="tempo">
+          <div class="tempo-row"><span class="label">Tempo</span><b id="chBpmV">108 bpm</b></div>
+          <input type="range" id="chBpm" min="40" max="160" step="2" value="108" aria-label="Tempo">
+        </div>
         <div class="head-row" style="display:flex;justify-content:space-between;align-items:baseline">
           <div class="label">Which chord?</div><div class="muted" id="chScore" style="font-size:14px"></div>
         </div>
@@ -422,6 +426,10 @@ main .muted{max-width:70ch}
         <div><div class="label" style="margin-bottom:8px">7th chords</div><div class="chips" id="s7Kinds"></div></div>
         <div><div class="label" style="margin-bottom:8px">Positions</div><div class="chips" id="s7Invs"></div></div>
         <div><div class="label" style="margin-bottom:8px">Played</div><div class="chips" id="s7How"></div></div>
+        <div class="tempo">
+          <div class="tempo-row"><span class="label">Tempo</span><b id="s7BpmV">108 bpm</b></div>
+          <input type="range" id="s7Bpm" min="40" max="160" step="2" value="108" aria-label="Tempo">
+        </div>
         <div class="head-row" style="display:flex;justify-content:space-between;align-items:baseline">
           <div class="label">Which chord?</div><div class="muted" id="s7Score" style="font-size:14px"></div>
         </div>
@@ -441,6 +449,10 @@ main .muted{max-width:70ch}
         <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="itLabels"></div></div>
         <div><div class="label" style="margin-bottom:8px">Intervals up ↑</div><div class="chips" id="itUp"></div></div>
         <div><div class="label" style="margin-bottom:8px">Intervals down ↓</div><div class="chips" id="itDown"></div></div>
+        <div class="tempo">
+          <div class="tempo-row"><span class="label">Tempo</span><b id="itBpmV">66 bpm</b></div>
+          <input type="range" id="itBpm" min="40" max="160" step="2" value="66" aria-label="Tempo">
+        </div>
         <div class="controls" id="itQuick"><button class="btn ghost" data-q="all">All</button><button class="btn ghost" data-q="up">Up only</button><button class="btn ghost" data-q="down">Down only</button></div>
         <div class="head-row" style="display:flex;justify-content:space-between;align-items:baseline">
           <div class="label">Which interval?</div><div class="muted" id="itScore" style="font-size:14px"></div>

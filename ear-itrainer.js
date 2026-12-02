@@ -34,7 +34,9 @@ function answers(){
 
 /* ---------- play ---------- */
 let q=null, right=0, total=0, last=0;
-async function sound(){ await P().load(); P().audio(); const t=P().ctx().currentTime+0.05; P().play(q.a,t); P().play(q.b,t+0.9); }
+/* tempo: the gap between the two notes is one beat (66 bpm ≈ the old fixed speed) */
+const bpm=$("itBpm"); bpm.addEventListener("input",()=>{ $("itBpmV").textContent=bpm.value+" bpm"; });
+async function sound(){ await P().load(); P().audio(); const t=P().ctx().currentTime+0.05; P().play(q.a,t); P().play(q.b,t+60/+bpm.value); }
 function reset(){ q=null; answers(); $("itNotes").hidden=true; $("itAgain").hidden=true; $("itGo").textContent="Play";
   $("itVerdict").innerHTML='<span class="muted">Press <b>Play</b> to hear two notes.</span>'; }
 $("itGo").addEventListener("click",()=>{
