@@ -61,6 +61,7 @@ if(typeof document==="undefined"||!document.getElementById("exSeq")) return;   /
 const $=id=>document.getElementById(id), LB=window.RPMLabels, Pn=()=>window.RPMPiano;
 const SUBS=[["1","Quarter notes"],["2","8th notes"],["3","Triplets"],["4","16th notes"]];
 const PXN=64;                                                   // px between two notes, whatever the note value
+let met=true, countIn=true;                                     // metronome + one-bar count-in, both On/Off
 let scale="major", pat=0, str="off", sub=1, gap=0, groups=[], items=[], total=0, rt=null, root=0, fresh=false, lastRoot=-1;
 let timer=0, raf=0, events=[], busy=false, prev=null, curK=-1;
 const pats=()=>SETS[SCALES[scale].set], PXB=()=>PXN*sub;      // px per beat
@@ -73,6 +74,8 @@ function drawPickers(){
   $("sqStrRow").hidden=scale!=="minpent";
   $("sqStr").innerHTML=chipsHtml([["off","Off"],["1","From each string's 1st note"],["2","From each string's 2nd note"]],v=>v===str);
   $("sqSub").innerHTML=chipsHtml(SUBS,v=>+v===sub);
+  $("sqMet").innerHTML=chipsHtml([["1","On"],["0","Off"]],v=>(v==="1")===met);
+  $("sqCount").innerHTML=chipsHtml([["1","On"],["0","Off"]],v=>(v==="1")===countIn);
   $("sqGap").innerHTML=chipsHtml([["0","None"],["1","1"],["2","2"],["3","3"],["4","4"]],v=>+v===gap);
 }
 function opt(){ return scale==="minpent"&&str!=="off"?{step:2,a:str==="2"?1:0}:{}; }
@@ -99,7 +102,7 @@ function drawRoll(){
   const H=$("sqRoll").clientHeight||200, ps=items.map(x=>semis(scale,x.i)), lo=Math.min(...ps), hi=Math.max(...ps);
   const y=p=>hi===lo?H/2:H-34-(p-lo)/(hi-lo)*(H-80), X=b=>b*PXB();
   let h="";
-  for(let b=0;b<=Math.ceil(total);b++) h+=`<div class="sq-bl" style="left:${X(b)}px"></div>`;
+  for(let b=0;b<=Math.ceil(total);b++) h+=`<div class="sq-bl${b%4===0?" bar":""}" style="left:${X(b)}px"></div>`;
   groups.forEach((g,gi)=>{ const its=items.filter(x=>x.gi===gi), a=X(its[0].b)-PXN*.42, w=X(its[its.length-1].b)-X(its[0].b)+PXN*.84;
     h+=`<div class="sq-gb${gi%2?" alt":""}" style="left:${a}px;width:${w}px"></div>`; });
   const tk=items.find(x=>x.dir==="down"); if(tk) h+=`<div class="sq-turn" style="left:${X(tk.b)-PXN*.5}px">TURN</div>`;
@@ -125,13 +128,18 @@ async function start(){
   const c=Pn().ctx(), beat=()=>60/+$("sqBpm").value;
   $("sqKey").innerHTML=`${SCALES[scale].n} in <b>${rt.name}</b> · ${pats()[pat].name}`;
   busy=true; go.textContent="Stop"; go.classList.add("stop");
-  let idx=0, next=c.currentTime+0.6; prev={t:next,b:0,k:-1};       // a short lead-in so the line starts moving first
-  prev.t0=next;
+  /* one timeline in beats: clicks on every beat (accent every 4), the notes, and a 4-click count-in before 0 */
+  const tl=[]; if(countIn) for(let b=-4;b<0;b++) tl.push({b,click:true,acc:b===-4});
+  for(let b=0;b<Math.ceil(total-1e-9);b++) tl.push({b,click:true,acc:b%4===0,metro:true});
+  items.forEach((x,k)=>tl.push({b:x.b,k})); tl.sort((a,z)=>a.b-z.b||(a.click?-1:1));
+  let idx=0, next=c.currentTime+0.3; prev={t:next,b:tl[0].b,k:-1};
   const sched=()=>{
     while(next<c.currentTime+0.12){
-      if(idx>=items.length){ events.push({t:next,end:true}); clearInterval(timer); return; }
-      const x=items[idx]; Pn().play(root+semis(scale,x.i),next); events.push({t:next,k:idx});
-      next+=((idx+1<items.length?items[idx+1].b:total)-x.b)*beat(); idx++;
+      if(idx>=tl.length){ next+=(total-tl[tl.length-1].b)*beat(); events.push({t:next,end:true}); clearInterval(timer); return; }
+      const x=tl[idx];
+      if(x.click){ if(!x.metro||met) click(c,next,x.acc); }
+      else{ Pn().play(root+semis(scale,items[x.k].i),next); events.push({t:next,k:x.k}); }
+      if(idx+1<tl.length) next+=(tl[idx+1].b-x.b)*beat(); idx++;
     } };
   const draw=()=>{
     const now=c.currentTime;
@@ -142,12 +150,19 @@ async function start(){
     raf=requestAnimationFrame(draw); };
   timer=setInterval(sched,25); sched(); raf=requestAnimationFrame(draw);
 }
+/* metronome click: short blip, higher on the 1 of each bar */
+function click(c,t,acc){ const o=c.createOscillator(), g=c.createGain();
+  o.frequency.value=acc?1760:1180; g.gain.setValueAtTime(acc?0.32:0.2,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.05);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t+0.06); }
 const pick=(el,f)=>el.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; f(b.dataset.v); drawPickers(); stop(); });
 pick($("sqScale"),v=>{ if(v!==scale){ scale=v; pat=0; newRoot(); } });
 pick($("sqPat"),v=>{ pat=+v; });
 pick($("sqStr"),v=>{ str=v; });
 pick($("sqSub"),v=>{ sub=+v; });
 pick($("sqGap"),v=>{ gap=+v; });
+/* metronome / count-in switch without stopping the music */
+[["sqMet",v=>{ met=v==="1"; }],["sqCount",v=>{ countIn=v==="1"; }]].forEach(([id,f])=>$(id).addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return; f(b.dataset.v); drawPickers(); }));
 $("sqBpm").addEventListener("input",()=>{ $("sqBpmV").textContent=$("sqBpm").value+" bpm"; });
 $("sqGo").addEventListener("click",()=>busy?stop():start());
 document.querySelectorAll("[data-back]").forEach(b=>b.addEventListener("click",()=>{ if(busy) stop(); }));

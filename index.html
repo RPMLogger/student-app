@@ -310,6 +310,7 @@ main .muted{max-width:70ch}
 .sq-track{position:absolute;inset:0;will-change:transform}
 .sq-head{position:absolute;top:0;bottom:0;left:30%;width:2px;margin-left:-1px;background:var(--accent);opacity:.55}
 .sq-bl{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.sq-bl.bar{width:2px;background:var(--muted);opacity:.35}
 .sq-gb{position:absolute;top:14px;bottom:14px;border-radius:10px;background:var(--soft);opacity:.55}
 .sq-gb.alt{opacity:.25}
 .sq-turn{position:absolute;top:4px;font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--accent);transform:translateX(-50%)}
@@ -507,6 +508,10 @@ main .muted{max-width:70ch}
         <div id="sqStrRow"><div class="label" style="margin-bottom:8px">String by string (two notes per string)</div><div class="chips" id="sqStr"></div></div>
         <div><div class="label" style="margin-bottom:8px">Notes</div><div class="chips" id="sqSub"></div></div>
         <div><div class="label" style="margin-bottom:8px">Rest between groups (in notes)</div><div class="chips" id="sqGap"></div></div>
+        <div style="display:flex;gap:28px;flex-wrap:wrap">
+          <div><div class="label" style="margin-bottom:8px">Metronome</div><div class="chips" id="sqMet"></div></div>
+          <div><div class="label" style="margin-bottom:8px">Count-in (1 bar)</div><div class="chips" id="sqCount"></div></div>
+        </div>
         <div class="tempo">
           <div class="tempo-row"><span class="label">Tempo</span><b id="sqBpmV">80 bpm</b></div>
           <input type="range" id="sqBpm" min="40" max="160" step="2" value="80" aria-label="Tempo">
