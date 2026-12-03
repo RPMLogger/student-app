@@ -74,6 +74,7 @@ function create(el){
     for(let b=0;b<Math.ceil(total-1e-9);b++) tl.push({b,click:true,acc:b%BAR===0,metro:true});
     items.forEach((x,k)=>tl.push({b:x.b,k})); tl.sort((a,z)=>a.b-z.b||(a.click?-1:1));
     let idx=0, next=c.currentTime+0.25; prev={t:next,b:tl.length?tl[0].b:0,k:-1}; busy=true;
+    cb.onStart&&cb.onStart(next-(tl.length?tl[0].b:0)*beat(),c);   // audio time of beat 0 (to line up a backing track)
     timer=setInterval(sched,25); sched(); raf=requestAnimationFrame(draw);
     function sched(){
       while(next<c.currentTime+0.12){

@@ -388,6 +388,20 @@ main .muted{max-width:70ch}
 .link{background:none;border:0;padding:0;color:var(--muted);font-size:12px;cursor:pointer;text-decoration:underline}
 .md-pool summary{cursor:pointer;font-size:14px;color:var(--muted)}
 .md-pool summary b{color:var(--fg)}
+/* Sequences · Tab view: six strings, fret numbers on them, group bars above */
+.roll-str,.roll-names{display:none}
+.roll.tab .roll-str{display:block;position:absolute;left:0;right:0;height:1px;background:#bdb5b2}
+.roll.tab .roll-names{display:block;position:absolute;left:0;top:0;bottom:0;width:26px;background:#fff;z-index:2;border-right:1px solid var(--line)}
+.roll.tab .roll-names span{position:absolute;left:0;width:26px;text-align:center;transform:translateY(-50%);font:700 12px var(--display);color:var(--muted)}
+.roll.tab .roll-head{z-index:3}
+.roll.tab .roll-bl{top:44px;bottom:30px}
+.roll.tab .roll-gb{top:22px;bottom:auto;height:5px;border-radius:3px;background:var(--muted);opacity:.28}
+.roll.tab .roll-gb.alt{opacity:.14}
+.roll.tab .roll-r{top:110px;color:#d5cecb}
+.roll.tab .roll-n{font-size:17px;line-height:1;padding:2px 4px;background:#fff;border-radius:4px;color:var(--fg)}
+.roll.tab .roll-n.on{color:var(--accent)}
+.roll.tab .s1{top:45px!important}.roll.tab .s2{top:71px!important}.roll.tab .s3{top:97px!important}
+.roll.tab .s4{top:123px!important}.roll.tab .s5{top:149px!important}.roll.tab .s6{top:175px!important}
 .sq-all{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted);line-height:1.5}
 .sq-all .g{white-space:nowrap}
 .sq-all .g.on{color:var(--fg);font-weight:700}
@@ -404,7 +418,7 @@ main .muted{max-width:70ch}
     <div class="brand">
       <div class="dot" aria-hidden="true"></div>
       <div><div class="name">RED PICK MUSIC</div><div class="sub">GUITAR STUDIES</div></div>
-      <span class="hdr-build">Build <span id="buildNo">30</span></span>
+      <span class="hdr-build">Build <span id="buildNo">31</span></span>
     </div>
     <nav class="nav" role="tablist">
       <button role="tab" aria-selected="true" data-tab="home">Homework</button>
@@ -591,8 +605,9 @@ main .muted{max-width:70ch}
     <div id="exSeq" class="ex" hidden>
       <button class="back" data-back>← Ear &amp; singing</button>
       <div class="card ex-card">
+        <div><div class="label" style="margin-bottom:8px">View</div><div class="chips" id="sqView"></div></div>
         <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="sqLabels"></div></div>
-        <div><div class="label" style="margin-bottom:8px">Scale</div><div class="chips" id="sqScale"></div></div>
+        <div id="sqScaleRow"><div class="label" style="margin-bottom:8px">Scale</div><div class="chips" id="sqScale"></div></div>
         <div><div class="label" style="margin-bottom:8px">Pattern</div><div class="chips" id="sqPat"></div></div>
         <div id="sqStrRow"><div class="label" style="margin-bottom:8px">String by string (two notes per string)</div><div class="chips" id="sqStr"></div></div>
         <div><div class="label" style="margin-bottom:8px">Rest between groups (in notes)</div><div class="chips" id="sqGap"></div></div>
@@ -602,7 +617,7 @@ main .muted{max-width:70ch}
         <div class="controls"><button class="btn sc-go" id="sqGo">Start</button></div>
         <div class="sq-all" id="sqAll"></div>
       </div>
-      <p class="how"><b>How to practise:</b> sing each group with the piano. It climbs one step at a time until a group starts on high do, then turns and comes back down the same way. Slow the tempo down until every group is clean, then speed up.</p>
+      <p class="how" id="sqHow"><b>How to practise:</b> sing each group with the piano. It climbs one step at a time until a group starts on high do, then turns and comes back down the same way. Slow the tempo down until every group is clean, then speed up.</p>
     </div>
 
     <!-- SCALES · scale degrees against do -->
@@ -866,14 +881,14 @@ $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory();
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
-<script src="ear-labels.js?v=30"></script>
-<script src="ear-roll.js?v=30"></script>
-<script src="ear-scales.js?v=30"></script>
-<script src="ear-intervals.js?v=30"></script>
-<script src="ear-chords.js?v=30"></script>
-<script src="ear-itrainer.js?v=30"></script>
-<script src="ear-sequences.js?v=30"></script>
-<script src="ear-modes.js?v=30"></script>
-<script src="fretboard.js?v=30"></script>
+<script src="ear-labels.js?v=31"></script>
+<script src="ear-roll.js?v=31"></script>
+<script src="ear-scales.js?v=31"></script>
+<script src="ear-intervals.js?v=31"></script>
+<script src="ear-chords.js?v=31"></script>
+<script src="ear-itrainer.js?v=31"></script>
+<script src="ear-sequences.js?v=31"></script>
+<script src="ear-modes.js?v=31"></script>
+<script src="fretboard.js?v=31"></script>
 </body>
 </html>

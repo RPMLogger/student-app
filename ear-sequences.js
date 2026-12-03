@@ -47,30 +47,61 @@ function build(scaleKey,steps,opt){
   for(let s=T;s>=a+hi;s-=step) groups.push({dir:"down",notes:steps.map(o=>s-o)});
   return groups;
 }
+/* ---------- guitar positions (Tab view) ----------
+   A position = the scale notes under the hand, lowest to highest, as scale indexes (0 = low do) with string + fret.
+   The run goes by the position, not do to do: start on its lowest note, turn when a group's top note is its highest. */
+const POSITIONS={
+  open:{n:"Open position", scale:"major", key:0, base:36,       // C major; scale index 0 = C2, so low E (index 2) = E2
+    sf:{2:[6,0],3:[6,1],4:[6,3],5:[5,0],6:[5,2],7:[5,3],8:[4,0],9:[4,2],10:[4,3],11:[3,0],12:[3,2],
+        13:[2,0],14:[2,1],15:[2,3],16:[1,0],17:[1,1],18:[1,3]}}
+};
+for(const k in POSITIONS){ const ix=Object.keys(POSITIONS[k].sf).map(Number); POSITIONS[k].lo=Math.min(...ix); POSITIONS[k].hi=Math.max(...ix); }
+/* up: each group one note higher, from the lowest note until a group's top note is the highest.
+   turn: that top note becomes the new 1. down: the pattern mirrored, one note lower each time,
+   until the group's lowest note is the lowest note of the position. */
+function buildPos(posKey,steps){
+  const P=POSITIONS[posKey], hi=Math.max(...steps), lo=Math.min(...steps), groups=[];
+  let s=P.lo-lo; for(;s+hi<=P.hi;s++) groups.push({dir:"up",notes:steps.map(o=>s+o)});
+  for(let t=Math.min(s-1+hi,P.hi+lo);t-hi>=P.lo;t--) groups.push({dir:"down",notes:steps.map(o=>t-o)});
+  return groups;
+}
 /* scale index → syllable with octave marks ('), half steps above low do */
 function syl(scaleKey,i,dir){ const S=SCALES[scaleKey], o=Math.floor(i/S.N), r=((i%S.N)+S.N)%S.N;
   return (dir==="down"?S.down:S.up)[r]+(o>0?"'".repeat(o):""); }
 function semis(scaleKey,i){ const S=SCALES[scaleKey], o=Math.floor(i/S.N), r=((i%S.N)+S.N)%S.N; return S.st[r]+12*o; }
 const text=(k,g)=>g.map(x=>x.notes.map(i=>syl(k,i,x.dir)).join(" ")).join(", ");
-window.RPMSeq={SCALES,SETS,build,syl,semis,text};
+window.RPMSeq={SCALES,SETS,POSITIONS,build,buildPos,syl,semis,text};
 if(typeof document==="undefined"||!document.getElementById("exSeq")) return;   // generator only (tests)
 
 /* ---------- screen: pickers + the shared flowing line (ear-roll.js) ---------- */
 const $=id=>document.getElementById(id), LB=window.RPMLabels;
 let scale="major", pat=0, str="off", gap=0, groups=[], rt=null, root=0, fresh=false, lastRoot=-1;
+let view="notes", pos="open", keepScale="major";               // Tab view: guitar tab in one position, key fixed by it
+const tab=()=>view==="tab";
 const pats=()=>SETS[SCALES[scale].set];
 const roll=RPMRoll.create($("sqRoll"));
+$("sqRoll").insertAdjacentHTML("afterbegin",                    // tab strings (shown only in Tab view)
+  [0,1,2,3,4,5].map(k=>`<div class="roll-str" style="top:${45+k*26}px"></div>`).join("")+
+  `<div class="roll-names">${["e","B","G","D","A","E"].map((n,k)=>`<span style="top:${45+k*26}px">${n}</span>`).join("")}</div>`);
 const st=RPMRoll.controls($("sqCtl"),{bpm:80,onChange:k=>{ if(k==="sub"&&!roll.busy()) rest(); }});
-function newRoot(){ let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); lastRoot=r; root=r;
+function tabRoot(){ const P=POSITIONS[pos], S=SCALES[P.scale];
+  root=P.base+12;                                               // an octave above guitar pitch: the piano samples start at A2
+  rt=LB.root(P.key,[...new Set([...S.up,...S.down].map(LB.fromSyl))]); }
+function newRoot(){ if(tab()) return tabRoot(); let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); lastRoot=r; root=r;
   const S=SCALES[scale], degs=[...new Set([...S.up,...S.down].map(LB.fromSyl))]; rt=LB.root(r%12,degs); fresh=true; }
 function chipsHtml(list,isOn){ return list.map(([v,l])=>`<button data-v="${v}" aria-pressed="${isOn(v)}">${l}</button>`).join(""); }
 function drawPickers(){
+  $("sqView").innerHTML=chipsHtml([["notes","Notes"],["tab","Tab"]],v=>v===view);
+  $("sqScaleRow").hidden=tab(); $("sqRoll").classList.toggle("tab",tab());
+  $("sqHow").innerHTML=tab()?HOW_TAB:HOW_NOTES;
   $("sqScale").innerHTML=chipsHtml(Object.entries(SCALES).map(([k,s])=>[k,s.n]),v=>v===scale);
   $("sqPat").innerHTML=chipsHtml(pats().map((p,i)=>[i,p.name]),v=>+v===pat);
-  $("sqStrRow").hidden=scale!=="minpent";
+  $("sqStrRow").hidden=scale!=="minpent"||tab();
   $("sqStr").innerHTML=chipsHtml([["off","Off"],["1","From each string's 1st note"],["2","From each string's 2nd note"]],v=>v===str);
   $("sqGap").innerHTML=chipsHtml([["0","None"],["1","1"],["2","2"],["3","3"],["4","4"]],v=>+v===gap);
 }
+const HOW_NOTES=$("sqHow").innerHTML,
+  HOW_TAB=`<b>How to practise:</b> play each group as it reaches the line. The numbers are frets, the lines are strings (high e on top). It climbs one note at a time from the lowest note of the position until a group reaches its highest note, then turns and comes back down the same way. Slow the tempo down until every group is clean, then speed up.`;
 function opt(){ return scale==="minpent"&&str!=="off"?{step:2,a:str==="2"?1:0}:{}; }
 function lab(i,dir){ const s=syl(scale,i,dir); return LB.html(LB.parts(LB.fromSyl(s),rt,s)); }
 const inl=(i,dir)=>{ const s=syl(scale,i,dir), p=LB.parts(LB.fromSyl(s),rt,s); return p[LB.list()[0]]; };   // overview: main label only
@@ -82,30 +113,36 @@ function drawAll(cur){                                          // the whole seq
 }
 /* notes in beats: "gap" notes of rest between groups (0 = straight on), at least one at the turn */
 function layout(){
-  groups=build(scale,pats()[pat].steps,opt());
+  groups=tab()?buildPos(pos,pats()[pat].steps):build(scale,pats()[pat].steps,opt());
+  const sf=POSITIONS[pos].sf;
   const sub=st.sub, items=[], rests=[], marks=[]; let b=0;
   groups.forEach((g,gi)=>{
     if(gi>0){ const turn=groups[gi-1].dir!==g.dir, n=turn?Math.max(gap,1):gap;
       if(turn) marks.push({b:b+(n-1)/(2*sub),text:"TURN"});      // over the middle of the rest
       for(let r=0;r<n;r++){ rests.push(b); b+=1/sub; } }
-    g.notes.forEach((i,ni)=>{ items.push({b,m:[root+semis(scale,i)],html:lab(i,g.dir),g:gi,gi,ni}); b+=1/sub; }); });
+    g.notes.forEach((i,ni)=>{ const t=tab()&&sf[i];
+      items.push({b,m:[root+semis(scale,i)],html:t?String(t[1]):lab(i,g.dir),cls:t?"s"+t[0]:"",g:gi,gi,ni}); b+=1/sub; }); });
   roll.set(items,{sub,total:b,rests,marks});
 }
 function rest(){
   layout(); drawAll(-1);
-  $("sqKey").innerHTML=`Press <b>Start</b> to begin`+(LB.has("let")?` · key of <b>${rt.name}</b>`:"")+
-    ` · ${groups.length/2} groups up, ${groups.length/2} down`;
+  const up=groups.filter(g=>g.dir==="up").length, n=` · ${up} groups up, ${groups.length-up} down`;
+  $("sqKey").innerHTML=tab()?`${SCALES[scale].n} in <b>${rt.name}</b> · ${POSITIONS[pos].n.toLowerCase()} · press <b>Start</b>`+n
+    :`Press <b>Start</b> to begin`+(LB.has("let")?` · key of <b>${rt.name}</b>`:"")+n;
 }
 function stop(){ roll.stop(); $("sqGo").textContent="Start"; $("sqGo").classList.remove("stop"); fresh=true; rest(); }
 async function start(){
   const go=$("sqGo");
   if(!fresh) newRoot(); fresh=false; layout(); drawAll(-1);
-  $("sqKey").innerHTML=`${SCALES[scale].n} in <b>${rt.name}</b> · ${pats()[pat].name}`;
+  $("sqKey").innerHTML=`${SCALES[scale].n} in <b>${rt.name}</b>`+(tab()?` · ${POSITIONS[pos].n.toLowerCase()}`:"")+` · ${pats()[pat].name}`;
   go.textContent="Stop"; go.classList.add("stop");
   roll.play(st,{onNote:(k,x)=>{ if(x.ni===0) drawAll(x.gi); },
-    onEnd:()=>{ go.textContent="Next key"; go.classList.remove("stop"); drawAll(-1); }});
+    onEnd:()=>{ go.textContent=tab()?"Start":"Next key"; go.classList.remove("stop"); drawAll(-1); }});
 }
 const pick=(el,f)=>el.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; f(b.dataset.v); drawPickers(); stop(); });
+pick($("sqView"),v=>{ if(v===view) return; view=v;
+  if(tab()){ keepScale=scale; if(scale!==POSITIONS[pos].scale){ scale=POSITIONS[pos].scale; pat=0; } tabRoot(); }
+  else{ if(keepScale!==scale){ scale=keepScale; pat=0; } newRoot(); } });
 pick($("sqScale"),v=>{ if(v!==scale){ scale=v; pat=0; newRoot(); } });
 pick($("sqPat"),v=>{ pat=+v; });
 pick($("sqStr"),v=>{ str=v; });
