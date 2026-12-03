@@ -4,9 +4,9 @@
    Position N = 1st finger on fret N, fingers 1–4 on N..N+3, stretches 1s = N−1 and 4s = N+4 (6 frets).
    Sound: the piano samples (A2–G4), pitched to the guitar note (E2–E5).
    INTERVALS (Notes | Intervals switch): shapes from the "Geometrical Location of Intervals" sheet.
-   Guess the interval = a handout shape lights up (R + ?), name it · Find the interval = root shown, click every spot of that pitch.
+   Guess the interval = any shape in the fret range lights up (R + ?), name it (user 2026-12-03: "forget the paper, we want it all") · Find the interval = root shown, click every spot of that pitch.
    Range: up to an octave · 9th to 14th (13–23 semitones, = simple + an octave) · both. Sound On/Off mutes notes + buzz.
-   B-string shapes Off = no question up to the octave crosses G→B (Find: the strings on the other side of G|B are greyed out). */
+   B-string shapes are always in (user 2026-12-03: no separate setting). */
 (function(){
 const $=id=>document.getElementById(id);
 const OPEN=[64,59,55,50,45,40], SNAME=["e","B","G","D","A","E"];        // string 1 (high e) .. 6 (low E)
@@ -14,7 +14,7 @@ const SHARP=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
 const FLAT =["C","D♭","D","E♭","E","F","G♭","G","A♭","A","B♭","B"];
 const NAT=new Set([0,2,4,5,7,9,11]);
 const FRETS=12;
-const st={kind:"notes",range:"up",mute:localStorage.getItem("rpm.fbMute")==="1",ivs:new Set([1,2,3,4,5,6,7,8,9,10,11,12]),bsh:"off",offStr:new Set(),mode:"guess",pos:1,lo:0,hi:5,notes:"nat",q:null,found:new Set(),tries:0,first:0,asked:0,t0:0,times:[],busy:false,last:null};
+const st={kind:"notes",range:"up",mute:localStorage.getItem("rpm.fbMute")==="1",ivs:new Set([1,2,3,4,5,6,7,8,9,10,11,12]),offStr:new Set(),mode:"guess",pos:1,lo:0,hi:5,notes:"nat",q:null,found:new Set(),tries:0,first:0,asked:0,t0:0,times:[],busy:false,last:null};
 
 const nm=pc=>NAT.has(pc)?SHARP[pc]:SHARP[pc]+"/"+FLAT[pc];             // A♯/B♭ = one note, both names
 const dot=pc=>NAT.has(pc)?SHARP[pc]:`<span class="two">${SHARP[pc]}<br>${FLAT[pc]}</span>`; // on the neck: stacked
@@ -23,7 +23,7 @@ const inRange=f=>{const[a,b]=range();return f>=a&&f<=b;};
 const spots=()=>{const r=[];for(let s=0;s<6;s++)for(let f=0;f<=FRETS;f++) if(inRange(f)) r.push({s,f,m:OPEN[s]+f});return r;};
 const pool=()=>st.notes==="nat"?[...NAT]:[...Array(12).keys()];
 
-/* intervals: [number, name, strings up, fret move, fret move when the top note crosses G→B] */
+/* intervals: [number, name, (old handout shape data, no longer used: strings up, fret move, move across G→B)] */
 const IV=[null,
   ["♭2","minor 2nd",0,1,1],["2","major 2nd",0,2,2],
   ["♭3","minor 3rd",1,-2,-1],["3","major 3rd",1,-1,0],["4","perfect 4th",1,0,1],["♭5","flat 5th",1,1,2],["5","perfect 5th",1,2,3],
@@ -36,19 +36,14 @@ const GROUP_NAMES={up:["2nds","3rds","4 · ♭5 · 5","6ths","7ths · 8"],comp:[
 /* the intervals asked = the picked groups, in the picked range (8 has no twin under 2 octaves) */
 const asked=()=>{const a=[];for(const n of st.ivs){ if(st.range!=="comp") a.push(n); if(st.range!=="up"&&n+12<=23) a.push(n+12); } return a;};
 const IV_GROUPS=[["2nds",[1,2]],["3rds",[3,4]],["4 · ♭5 · 5",[5,6,7]],["6ths",[8,9]],["7ths · 8",[10,11,12]]];
-const crosses=(rs,ts)=>rs>=2&&ts<=1;                             // root on G or lower, top on B or e
 const ft=o=>o===0?"same fret":Math.abs(o)+" fret"+(Math.abs(o)>1?"s":"")+(o>0?" higher":" lower");
-const strUp=d=>d===1?"next string up":d+" strings up";
+const strMove=d=>d===0?"same string":(Math.abs(d)===1?"next string":Math.abs(d)+" strings")+(d>0?" up":" down");
 function rule(n,q){
-  if(n>12){
-    const h=`<b>${IV[n][0]} · ${IV[n][1]}</b> = ${IV[n-12][0]} + an octave.`;
-    if(!q||!q.t) return h;
-    return `${h} This shape: ${strUp(q.r.s-q.t.s)}, ${ft(q.t.f-q.r.f)}.`;
-  }
-  const[num,name,d,o,oB]=IV[n], h=`<b>${num} · ${name}</b>`;
-  if(d===0) return `${h} — same string, ${ft(o)}. Anywhere.`;
-  return `${h} — anywhere: ${d===1?"next string up":"2 strings up"}, ${ft(o)}. `+
-         `Except when the top note is on ${d===1?"the B string":"the B or high e string"}: ${ft(oB)}.`;
+  let h=`<b>${IV[n][0]} · ${IV[n][1]}</b>`+(n>12?` = ${IV[n-12][0]} + an octave.`:"");
+  const sep=n>12?" ":" — ";
+  if(q&&q.t) return `${h}${sep}${n>12?"This":"this"} shape: ${strMove(q.r.s-q.t.s)}, ${ft(q.t.f-q.r.f)}.`;
+  if(q&&q.total) return `${h}${sep}${q.total} place${q.total>1?"s":""} in these frets.`;
+  return h;
 }
 const ivLabel=d=>d===0?"R":(d>=1&&d<=23?IV[d][0]:"✕");
 
@@ -150,12 +145,10 @@ function nextIv(){
   const lastKey=st.last&&st.last.key;
   if(st.mode==="guess"){
     const by={};
-    const add=(r,ts,tf,n)=>{ if(tf<0||!inRange(tf)) return; if(n<=12&&crosses(r.s,ts)&&st.bsh==="off") return;   // 9ths–14ths: B-string Off doesn't apply (most of their shapes cross)
+    const add=(r,ts,tf,n)=>{ if(tf<0||!inRange(tf)) return;
       if(r.s+"-"+r.f+"-"+n===lastKey) return; (by[n]=by[n]||[]).push({r,t:{s:ts,f:tf,m:OPEN[ts]+tf},n}); };
-    for(const r of spots()) for(const n of asked()){
-      if(n<=12){ const[,,d,o,oB]=IV[n], ts=r.s-d; if(ts<0) continue; add(r,ts,r.f+(d>0&&crosses(r.s,ts)?oB:o),n); }
-      else for(let d=1;d<=5&&r.s-d>=0;d++){ const ts=r.s-d, mv=n-(OPEN[ts]-OPEN[r.s]); if(Math.abs(mv)<=4) add(r,ts,r.f+mv,n); }
-    }
+    const want=new Set(asked()), sp=spots();                        // EVERY shape: any two spots in the fret range, any strings
+    for(const r of sp) for(const t of sp){ const n=t.m-r.m; if(want.has(n)) add(r,t.s,t.f,n); }
     const ns=Object.keys(by); if(!ns.length) return noFit();
     const q=pick(by[pick(ns)]); st.q=q; st.last={key:q.r.s+"-"+q.r.f+"-"+q.n};
     drawNeck(); mark(q.r.s,q.r.f,"rt","R"); mark(q.t.s,q.t.f,"qo","?");
@@ -166,7 +159,7 @@ function nextIv(){
     const roots=spots(), ns=asked(); let q=null;
     for(let i=0;i<400&&!q;i++){
       const r=pick(roots), n=pick(ns); if(r.s+"-"+r.f+"-"+n===lastKey&&i<399) continue;
-      const off=new Set(st.bsh==="off"&&n<=12?(r.s>=2?[0,1]:[2,3,4,5]):[]);
+      const off=new Set();
       const hits=spots().filter(p=>p.m===r.m+n&&!off.has(p.s));
       if(hits.length) q={r,n,off,total:hits.length};
     }
@@ -225,7 +218,7 @@ $("fbNeck").addEventListener("click",e=>{
     if(m===q.r.m+q.n){
       st.found.add(key); mark(s,f,"ok",IV[q.n][0]); play(m);
       $("fbRead").innerHTML=`<span class="muted">${st.found.size} of ${q.total} found</span>`;
-      if(st.found.size===q.total){ $("fbRead").innerHTML=`<span class="ok">All ${q.total} found</span>`; showRule(q.n);
+      if(st.found.size===q.total){ $("fbRead").innerHTML=`<span class="ok">All ${q.total} found</span>`; showRule(q.n,q);
         st.busy=true; st.times.push(performance.now()-st.t0); if(st.tries===0) st.first++; score(); }
     }else{
       st.tries++; buzz(); mark(s,f,"bad",ivLabel(m-q.r.m));
@@ -279,7 +272,6 @@ function ivChips(){
   }
 }
 ivChips();
-chips($("fbB"),[["off","Off"],["on","On"]],st.bsh,v=>{st.bsh=v;reset();});
 chips($("fbRange"),[["up","Up to an octave"],["comp","9th to 14th"],["both","Both"]],st.range,v=>{st.range=v;ivChips();reset();});
 /* sound on/off: mutes every note + the buzz (remembered on this device) */
 function hearShown(){ $("fbHear").hidden=st.mode!=="guess"||st.mute; }
@@ -290,7 +282,7 @@ function modeLabels(){
   const w=st.kind==="iv"?"interval":"note";
   document.querySelectorAll("[data-fbm]").forEach(b=>b.textContent=(b.dataset.fbm==="guess"?"Guess the ":"Find the ")+w);
   $("fbNew").textContent="New "+w; $("fbSub").textContent=SUB[st.kind];
-  $("fbNotesSet").hidden=st.kind==="iv"; $("fbIvSet").hidden=$("fbBSet").hidden=$("fbRangeSet").hidden=st.kind!=="iv";
+  $("fbNotesSet").hidden=st.kind==="iv"; $("fbIvSet").hidden=$("fbRangeSet").hidden=st.kind!=="iv";
 }
 document.querySelectorAll("[data-fbk]").forEach(b=>b.addEventListener("click",()=>{
   document.querySelectorAll("[data-fbk]").forEach(x=>x.setAttribute("aria-pressed",x===b));
