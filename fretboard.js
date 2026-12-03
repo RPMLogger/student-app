@@ -89,6 +89,7 @@ function next(){
     const p=c[Math.floor(Math.random()*c.length)]; st.q=p; st.last=p;
     mark(p.s,p.f,"q","?");
     $("fbQ").textContent="What note is this?";
+    if(ctx) play(p.m);                                             // hear it as it lights up (after the first click unlocks sound)
     answers();
   }else{
     const have=new Set(spots().map(p=>p.m%12));
@@ -132,6 +133,7 @@ $("fbNeck").addEventListener("click",e=>{
     setTimeout(()=>{ if(!st.found.has(key)) mark(s,f,"",""); },900);
   }
 });
+$("fbHear").addEventListener("click",()=>{ if(st.mode==="guess"&&st.q) play(st.q.m); });
 $("fbNew").addEventListener("click",()=>{ st.asked=Math.max(0,st.asked-(st.busy?0:1)); next(); });
 
 /* ---------- settings ---------- */
@@ -139,12 +141,12 @@ function chips(el,items,cur,on){
   el.innerHTML=""; for(const[v,t] of items){ const b=document.createElement("button"); b.type="button"; b.textContent=t; b.setAttribute("aria-pressed",v===cur); b.onclick=()=>{[...el.children].forEach(x=>x.setAttribute("aria-pressed",x===b)); on(v);}; el.appendChild(b); }
 }
 const ORD=["","1st","2nd","3rd","4th","5th","6th","7th","8th"];
-function reset(){ st.first=0; st.asked=0; st.times=[]; st.last=null; next(); }
+function reset(){ audio(); st.first=0; st.asked=0; st.times=[]; st.last=null; next(); }
 chips($("fbPos"),[...[1,2,3,4,5,6,7,8].map(n=>[n,ORD[n]]),[0,"Whole neck"]],st.pos,v=>{st.pos=v;reset();});
 chips($("fbNotes"),[["nat","Naturals"],["sharp","All notes with ♯"],["flat","All notes with ♭"]],st.notes,v=>{st.notes=v;reset();});
 document.querySelectorAll("[data-fbm]").forEach(b=>b.addEventListener("click",()=>{
   document.querySelectorAll("[data-fbm]").forEach(x=>x.setAttribute("aria-pressed",x===b));
-  st.mode=b.dataset.fbm; $("fbAns").hidden=st.mode!=="guess"; reset();
+  st.mode=b.dataset.fbm; $("fbAns").hidden=$("fbHear").hidden=st.mode!=="guess"; audio(); reset();
 }));
 next();
 })();

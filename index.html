@@ -37,9 +37,6 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .brand .dot{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 35%,oklch(0.58 0.16 29),oklch(0.42 0.14 29))}
 .brand .name{font:600 22px/1 var(--brand);letter-spacing:.06em;color:var(--accent)}
 .brand .sub{font:500 11px/1 var(--brand);letter-spacing:.3em;color:var(--muted);margin-top:3px}
-.refresh{margin-left:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:10px;padding:7px 14px;font-weight:600;font-size:14px;cursor:pointer}
-.refresh span{font-size:17px;line-height:1}
-.refresh:hover{border-color:var(--accent)}
 .nav{display:flex;gap:4px;overflow-x:auto}
 .nav button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 12px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
 .nav button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
@@ -386,7 +383,6 @@ main .muted{max-width:70ch}
     <div class="brand">
       <div class="dot" aria-hidden="true"></div>
       <div><div class="name">RED PICK MUSIC</div><div class="sub">GUITAR STUDIES</div></div>
-      <button class="refresh" type="button" onclick="location.reload()" title="Refresh (⌘R)"><span aria-hidden="true">↻</span> Refresh</button>
     </div>
     <nav class="nav" role="tablist">
       <button role="tab" aria-selected="true" data-tab="home">Homework</button>
@@ -669,7 +665,7 @@ main .muted{max-width:70ch}
       <div class="fb-wrap"><div class="fb-neck" id="fbNeck"></div></div>
       <div class="fb-ans" id="fbAns"></div>
       <div class="iv-read" id="fbRead"></div>
-      <div class="controls"><button class="btn ghost" id="fbNew">New note</button></div>
+      <div class="controls"><button class="btn" id="fbHear">Hear it</button><button class="btn ghost" id="fbNew">New note</button></div>
     </div>
   </section>
 
