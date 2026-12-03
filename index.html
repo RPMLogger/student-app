@@ -402,6 +402,25 @@ main .muted{max-width:70ch}
 .roll.tab .roll-n.on{color:var(--accent)}
 .roll.tab .s1{top:45px!important}.roll.tab .s2{top:71px!important}.roll.tab .s3{top:97px!important}
 .roll.tab .s4{top:123px!important}.roll.tab .s5{top:149px!important}.roll.tab .s6{top:175px!important}
+/* Reading · tab with the book's rhythm marks (reading.js): staff y 90–210, stems from 60, beat counts underneath */
+.roll.rd{height:270px}
+.roll.rd .roll-bl:not(.bar){display:none}
+.roll.rd .roll-bl.bar{top:90px;bottom:60px;height:auto;border-radius:0;opacity:.5;transform:translateX(-16px)}   /* .bar alone is the progress-bar class (8px tall); barline sits just before beat 1 like in the book */
+.roll.rd .roll-r{top:150px}
+.roll.tab .roll-n.col{top:0!important;bottom:0;width:0;padding:0;background:none;transform:translateX(-50%);font-size:16px}
+.roll.tab .roll-n.col.on{transform:translateX(-50%);color:var(--accent)}
+.rd-f,.rd-name,.rd-pick,.rd-stem,.rd-circ{position:absolute;left:0}
+.rd-f{transform:translate(-50%,-50%);background:#fff;padding:0 2px;line-height:1}
+.rd-stem{width:1.5px;margin-left:-.75px;background:currentColor}
+.rd-circ{width:22px;margin-left:-11px;border:1.5px solid currentColor;border-radius:11px;box-sizing:border-box}
+.rd-name{top:10px;transform:translateX(-50%);font:600 13px var(--display);color:var(--fg);white-space:nowrap}
+.rd-pick{top:32px;transform:translateX(-50%);font-size:13px;color:var(--muted)}
+.roll-n.col:not(.on) .rd-stem,.roll-n.col:not(.on) .rd-circ{color:var(--muted)}
+.rd-beam{position:absolute;top:58px;height:5px;background:var(--muted)}
+.rd-tie{position:absolute;height:12px;border:1.5px solid var(--muted);border-top:0;border-radius:0 0 50% 50%/0 0 100% 100%;box-sizing:border-box}
+.rd-beat{position:absolute;top:236px;transform:translateX(-50%);font:700 12px var(--display);color:var(--muted)}
+.rd-rep{position:absolute;top:0;bottom:24px;width:2px;margin-left:-17px;background:color-mix(in oklab,var(--accent) 45%,transparent)}
+.rd-rep::before{content:"REPEAT";position:absolute;right:6px;top:216px;font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--accent);white-space:nowrap}
 .sq-all{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted);line-height:1.5}
 .sq-all .g{white-space:nowrap}
 .sq-all .g.on{color:var(--fg);font-weight:700}
@@ -418,7 +437,7 @@ main .muted{max-width:70ch}
     <div class="brand">
       <div class="dot" aria-hidden="true"></div>
       <div><div class="name">RED PICK MUSIC</div><div class="sub">GUITAR STUDIES</div></div>
-      <span class="hdr-build">Build <span id="buildNo">31</span></span>
+      <span class="hdr-build">Build <span id="buildNo">32</span></span>
     </div>
     <nav class="nav" role="tablist">
       <button role="tab" aria-selected="true" data-tab="home">Homework</button>
@@ -428,6 +447,7 @@ main .muted{max-width:70ch}
       <button role="tab" aria-selected="false" data-tab="songs">Interval songs</button>
       <button role="tab" aria-selected="false" data-tab="ivcheck">Interval checker</button>
       <button role="tab" aria-selected="false" data-tab="fretboard">Fretboard</button>
+      <button role="tab" aria-selected="false" data-tab="reading">Reading</button>
     </nav>
   </div>
 </header>
@@ -720,6 +740,22 @@ main .muted{max-width:70ch}
     </div>
   </section>
 
+  <!-- READING: book pages as scrolling tab in the original rhythm (reading.js) -->
+  <section id="reading" hidden style="flex-direction:column;gap:22px">
+    <div>
+      <h1>Reading</h1>
+      <div class="muted">Pages from your reading book as tab that moves in time, so you can play along.</div>
+    </div>
+    <div class="card ex-card">
+      <div><div class="label" style="margin-bottom:8px">Piece</div><div class="chips" id="rdPiece"></div></div>
+      <div id="rdCtl"></div>
+      <div class="stage"><div class="key" id="rdKey"></div></div>
+      <div id="rdRoll"></div>
+      <div class="controls"><button class="btn sc-go" id="rdGo">Start</button></div>
+    </div>
+    <p class="how muted" style="line-height:1.6;margin:0;max-width:70ch"><b>How to practise:</b> play each note as it reaches the line. The numbers are frets, the lines are strings (high e on top). Rhythm is marked like in the book: a stem for quarter notes, a stem and a circle for half notes, a circle alone for whole notes, a beam joining 8th notes, a curve under tied notes (hold, don't play again). The beat counts are underneath. Slow the tempo down until it's clean, then read it from the book with the metronome.</p>
+  </section>
+
   <!-- INTERVAL SONGS (read from interval-songs.md, the one list we edit) -->
   <section id="songs" hidden style="flex-direction:column;gap:22px">
     <div>
@@ -788,7 +824,7 @@ const all=TREE.flatMap(t=>t.skills.map(s=>({...s,lvl:t.lvl})));
 document.querySelector(".nav").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b) return;
   document.querySelectorAll(".nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
-  ["home","tree","tools","theory","songs","ivcheck","fretboard"].forEach(id=>{const el=$(id); el.hidden=id!==b.dataset.tab; el.style.display=el.hidden?"":"flex";});
+  ["home","tree","tools","theory","songs","ivcheck","fretboard","reading"].forEach(id=>{const el=$(id); el.hidden=id!==b.dataset.tab; el.style.display=el.hidden?"":"flex";});
   window.scrollTo(0,0);
 });
 
@@ -881,14 +917,15 @@ $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory();
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
-<script src="ear-labels.js?v=31"></script>
-<script src="ear-roll.js?v=31"></script>
-<script src="ear-scales.js?v=31"></script>
-<script src="ear-intervals.js?v=31"></script>
-<script src="ear-chords.js?v=31"></script>
-<script src="ear-itrainer.js?v=31"></script>
-<script src="ear-sequences.js?v=31"></script>
-<script src="ear-modes.js?v=31"></script>
-<script src="fretboard.js?v=31"></script>
+<script src="ear-labels.js?v=32"></script>
+<script src="ear-roll.js?v=32"></script>
+<script src="ear-scales.js?v=32"></script>
+<script src="ear-intervals.js?v=32"></script>
+<script src="ear-chords.js?v=32"></script>
+<script src="ear-itrainer.js?v=32"></script>
+<script src="ear-sequences.js?v=32"></script>
+<script src="ear-modes.js?v=32"></script>
+<script src="fretboard.js?v=32"></script>
+<script src="reading.js?v=32"></script>
 </body>
 </html>
