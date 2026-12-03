@@ -2,7 +2,10 @@
    Modes: Guess the note (a spot lights up, name it) · Find the note (click every spot of that note).
    Settings: Position (1st–8th or Whole neck) · Notes (Naturals / All notes, accidentals named both ways: A♯/B♭).
    Position N = 1st finger on fret N, fingers 1–4 on N..N+3, stretches 1s = N−1 and 4s = N+4 (6 frets).
-   Sound: the piano samples (A2–G4), pitched to the guitar note (E2–E5). */
+   Sound: the piano samples (A2–G4), pitched to the guitar note (E2–E5).
+   INTERVALS (Notes | Intervals switch): shapes from the "Geometrical Location of Intervals" sheet.
+   Guess the interval = a handout shape lights up (R + ?), name it · Find the interval = root shown, click every spot of that pitch.
+   B-string shapes Off = no question crosses G→B (Find: the strings on the other side of G|B are greyed out). */
 (function(){
 const $=id=>document.getElementById(id);
 const OPEN=[64,59,55,50,45,40], SNAME=["e","B","G","D","A","E"];        // string 1 (high e) .. 6 (low E)
@@ -10,7 +13,7 @@ const SHARP=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
 const FLAT =["C","D♭","D","E♭","E","F","G♭","G","A♭","A","B♭","B"];
 const NAT=new Set([0,2,4,5,7,9,11]);
 const FRETS=12;
-const st={mode:"guess",pos:1,lo:0,hi:5,notes:"nat",q:null,found:new Set(),tries:0,first:0,asked:0,t0:0,times:[],busy:false,last:null};
+const st={kind:"notes",ivs:new Set([1,2,3,4,5,6,7,8,9,10,11,12]),bsh:"off",offStr:new Set(),mode:"guess",pos:1,lo:0,hi:5,notes:"nat",q:null,found:new Set(),tries:0,first:0,asked:0,t0:0,times:[],busy:false,last:null};
 
 const nm=pc=>NAT.has(pc)?SHARP[pc]:SHARP[pc]+"/"+FLAT[pc];             // A♯/B♭ = one note, both names
 const dot=pc=>NAT.has(pc)?SHARP[pc]:`<span class="two">${SHARP[pc]}<br>${FLAT[pc]}</span>`; // on the neck: stacked
@@ -18,6 +21,22 @@ const range=()=>[st.lo,st.hi];                                  // lowest..highe
 const inRange=f=>{const[a,b]=range();return f>=a&&f<=b;};
 const spots=()=>{const r=[];for(let s=0;s<6;s++)for(let f=0;f<=FRETS;f++) if(inRange(f)) r.push({s,f,m:OPEN[s]+f});return r;};
 const pool=()=>st.notes==="nat"?[...NAT]:[...Array(12).keys()];
+
+/* intervals: [number, name, strings up, fret move, fret move when the top note crosses G→B] */
+const IV=[null,
+  ["♭2","minor 2nd",0,1,1],["2","major 2nd",0,2,2],
+  ["♭3","minor 3rd",1,-2,-1],["3","major 3rd",1,-1,0],["4","perfect 4th",1,0,1],["♭5","flat 5th",1,1,2],["5","perfect 5th",1,2,3],
+  ["♭6","minor 6th",2,-2,-1],["6","major 6th",2,-1,0],["♭7","minor 7th",2,0,1],["7","major 7th",2,1,2],["8","octave",2,2,3]];
+const IV_GROUPS=[["2nds",[1,2]],["3rds",[3,4]],["4 · ♭5 · 5",[5,6,7]],["6ths",[8,9]],["7ths · 8",[10,11,12]]];
+const crosses=(rs,ts)=>rs>=2&&ts<=1;                             // root on G or lower, top on B or e
+const ft=o=>o===0?"same fret":Math.abs(o)+" fret"+(Math.abs(o)>1?"s":"")+(o>0?" higher":" lower");
+function rule(n){
+  const[num,name,d,o,oB]=IV[n], h=`<b>${num} · ${name}</b>`;
+  if(d===0) return `${h} — same string, ${ft(o)}. Anywhere.`;
+  return `${h} — anywhere: ${d===1?"next string up":"2 strings up"}, ${ft(o)}. `+
+         `Except when the top note is on ${d===1?"the B string":"the B or high e string"}: ${ft(oB)}.`;
+}
+const ivLabel=d=>d===0?"R":(d>=1&&d<=12?IV[d][0]:"✕");
 
 /* ---------- sound ---------- */
 const FILES=["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"], S_LO=45, S_HI=67;
@@ -31,8 +50,8 @@ function load(){
     loading=Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,5000))]); }
   return loading;
 }
-async function play(m){
-  await load(); const t=ctx.currentTime+0.02;
+async function play(m,dl=0){
+  await load(); const t=ctx.currentTime+0.02+dl;
   let src=Math.min(Math.max(m,S_LO),S_HI); while(!smp[src]&&src>S_LO) src--;
   if(!smp[src]) return;
   const s=ctx.createBufferSource(), g=ctx.createGain();
@@ -55,7 +74,7 @@ function drawNeck(){
     for(let f=0;f<=FRETS;f++){
       const c=document.createElement("button"); c.type="button"; c.className="fb-c"+(f===0?" open":"");
       c.dataset.s=s; c.dataset.f=f; c.style.setProperty("--w",(4-s*0.45)+"px");
-      if(!inRange(f)){c.classList.add("off"); c.disabled=true; c.tabIndex=-1;}
+      if(!inRange(f)||st.offStr.has(s)){c.classList.add("off"); c.disabled=true; c.tabIndex=-1;}
       else if(st.pos>0&&(f===a||f===b)) c.classList.add("stretch");
       if((f===3||f===5||f===7||f===9)&&s===2) c.classList.add("inlay");
       if(f===12&&(s===1||s===3)) c.classList.add("inlay");
@@ -73,7 +92,7 @@ function drawNeck(){
   }
 }
 const cell=(s,f)=>$("fbNeck").querySelector(`.fb-c[data-s="${s}"][data-f="${f}"]`);
-function mark(s,f,cls,text){ const c=cell(s,f); if(!c) return; c.classList.remove("q","ok","bad"); if(cls) c.classList.add(cls); c.querySelector("i").innerHTML=text||""; }
+function mark(s,f,cls,text){ const c=cell(s,f); if(!c) return; c.classList.remove("q","ok","bad","qo","rt"); if(cls) c.classList.add(cls); c.querySelector("i").innerHTML=text||""; }
 
 /* ---------- score ---------- */
 function score(){
@@ -83,7 +102,9 @@ function score(){
 
 /* ---------- questions ---------- */
 function next(){
-  st.busy=false; st.tries=0; st.found=new Set(); drawNeck(); $("fbRead").innerHTML="";
+  st.busy=false; st.tries=0; st.found=new Set(); st.offStr=new Set(); $("fbRead").innerHTML=""; $("fbRule").hidden=true;
+  if(st.kind==="iv") return nextIv();
+  drawNeck();
   const ps=new Set(pool());
   if(st.mode==="guess"){
     const c=spots().filter(p=>ps.has(p.m%12)&&!(st.last&&p.s===st.last.s&&p.f===st.last.f));
@@ -102,8 +123,56 @@ function next(){
   }
   st.asked++; st.t0=performance.now(); score();
 }
+/* ---------- intervals ---------- */
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const playPair=()=>{const q=st.q; play(q.r.m); play(q.r.m+q.n,0.6);};
+function noFit(){
+  st.q=null; drawNeck(); $("fbQ").textContent="No shapes fit here"; $("fbAns").innerHTML="";
+  $("fbRead").innerHTML=`<span class="muted">Widen the frets or pick more intervals.</span>`; score();
+}
+function nextIv(){
+  const lastKey=st.last&&st.last.key;
+  if(st.mode==="guess"){
+    const c=[];
+    for(const r of spots()) for(const n of st.ivs){
+      const[,,d,o,oB]=IV[n], ts=r.s-d; if(ts<0) continue;
+      const cr=d>0&&crosses(r.s,ts); if(cr&&st.bsh==="off") continue;
+      const tf=r.f+(cr?oB:o); if(tf<0||!inRange(tf)) continue;
+      if(r.s+"-"+r.f+"-"+n===lastKey) continue;
+      c.push({r,t:{s:ts,f:tf,m:OPEN[ts]+tf},n});
+    }
+    if(!c.length) return noFit();
+    const q=pick(c); st.q=q; st.last={key:q.r.s+"-"+q.r.f+"-"+q.n};
+    drawNeck(); mark(q.r.s,q.r.f,"rt","R"); mark(q.t.s,q.t.f,"qo","?");
+    $("fbQ").textContent="What interval is this?";
+    if(ctx) playPair();
+    ivAnswers();
+  }else{
+    const roots=spots(), ns=[...st.ivs]; let q=null;
+    for(let i=0;i<400&&!q;i++){
+      const r=pick(roots), n=pick(ns); if(r.s+"-"+r.f+"-"+n===lastKey&&i<399) continue;
+      const off=new Set(st.bsh==="off"?(r.s>=2?[0,1]:[2,3,4,5]):[]);
+      const hits=spots().filter(p=>p.m===r.m+n&&!off.has(p.s));
+      if(hits.length) q={r,n,off,total:hits.length};
+    }
+    if(!q) return noFit();
+    st.q=q; st.offStr=q.off; st.last={key:q.r.s+"-"+q.r.f+"-"+q.n};
+    drawNeck(); mark(q.r.s,q.r.f,"rt","R");
+    $("fbQ").innerHTML=`Find every <span class="fb-target">${IV[q.n][0]}</span> above R <span class="muted" style="font-size:.5em;font-weight:600">${IV[q.n][1]}</span>`;
+    $("fbAns").innerHTML=""; $("fbRead").innerHTML=`<span class="muted">0 of ${q.total} found</span>`;
+    if(ctx) play(q.r.m);
+  }
+  st.asked++; st.t0=performance.now(); score();
+}
+function ivAnswers(){
+  const el=$("fbAns"); el.innerHTML=""; el.classList.add("iv"); el.style.setProperty("--n",12);
+  for(let n=1;n<=12;n++){ const b=document.createElement("button"); b.type="button"; b.dataset.n=n;
+    b.innerHTML=`${IV[n][0]}<small>${IV[n][1]}</small>`; el.appendChild(b); }
+}
+function showRule(n){ $("fbRule").innerHTML=rule(n); $("fbRule").hidden=false; }
+
 function answers(){
-  const el=$("fbAns"); el.innerHTML=""; el.style.setProperty("--n",st.notes==="nat"?7:12);
+  const el=$("fbAns"); el.innerHTML=""; el.classList.remove("iv"); el.style.setProperty("--n",st.notes==="nat"?7:12);
   for(const pc of pool()){ const b=document.createElement("button"); b.type="button"; b.textContent=nm(pc); b.dataset.pc=pc; el.appendChild(b); }
 }
 function done(){
@@ -113,6 +182,16 @@ function done(){
 
 $("fbAns").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b||b.disabled||st.busy||st.mode!=="guess") return;
+  if(st.kind==="iv"){
+    const n=+b.dataset.n, q=st.q;
+    if(n===q.n){
+      b.classList.add("right"); mark(q.t.s,q.t.f,"ok",IV[n][0]); playPair();
+      $("fbRead").innerHTML=`<span class="ok">${IV[n][0]}</span><span class="muted">${IV[n][1]}</span>`;
+      showRule(n); [...$("fbAns").children].forEach(x=>x.disabled=true); st.busy=true;
+      st.times.push(performance.now()-st.t0); if(st.tries===0) st.first++; score();
+    }else{ b.classList.add("wrong"); b.disabled=true; st.tries++; buzz(); }
+    return;
+  }
   const pc=+b.dataset.pc, q=st.q;
   if(pc===q.m%12){
     b.classList.add("right"); mark(q.s,q.f,"ok",dot(pc)); play(q.m);
@@ -121,9 +200,23 @@ $("fbAns").addEventListener("click",e=>{
   }else{ b.classList.add("wrong"); b.disabled=true; st.tries++; buzz(); }
 });
 $("fbNeck").addEventListener("click",e=>{
-  const c=e.target.closest(".fb-c"); if(!c||c.disabled||st.busy) return;
+  const c=e.target.closest(".fb-c"); if(!c||c.disabled||st.busy||!st.q) return;
   const s=+c.dataset.s, f=+c.dataset.f, m=OPEN[s]+f;
   if(st.mode==="guess"){ play(m); return; }                       // in Guess, clicking just plays the sound
+  if(st.kind==="iv"){
+    const q=st.q, key=s+"-"+f;
+    if((s===q.r.s&&f===q.r.f)||st.found.has(key)){ play(m); return; }
+    if(m===q.r.m+q.n){
+      st.found.add(key); mark(s,f,"ok",IV[q.n][0]); play(m);
+      $("fbRead").innerHTML=`<span class="muted">${st.found.size} of ${q.total} found</span>`;
+      if(st.found.size===q.total){ $("fbRead").innerHTML=`<span class="ok">All ${q.total} found</span>`; showRule(q.n);
+        st.busy=true; st.times.push(performance.now()-st.t0); if(st.tries===0) st.first++; score(); }
+    }else{
+      st.tries++; buzz(); mark(s,f,"bad",ivLabel(m-q.r.m));
+      setTimeout(()=>{ if(!st.found.has(key)) mark(s,f,"",""); },900);
+    }
+    return;
+  }
   const key=s+"-"+f; if(st.found.has(key)) { play(m); return; }
   if(m%12===st.q.pc){
     st.found.add(key); mark(s,f,"ok",dot(m%12)); play(m);
@@ -134,8 +227,8 @@ $("fbNeck").addEventListener("click",e=>{
     setTimeout(()=>{ if(!st.found.has(key)) mark(s,f,"",""); },900);
   }
 });
-$("fbHear").addEventListener("click",()=>{ if(st.mode==="guess"&&st.q) play(st.q.m); });
-$("fbNew").addEventListener("click",()=>{ st.asked=Math.max(0,st.asked-(st.busy?0:1)); next(); });
+$("fbHear").addEventListener("click",()=>{ if(st.mode!=="guess"||!st.q) return; if(st.kind==="iv") playPair(); else play(st.q.m); });
+$("fbNew").addEventListener("click",()=>{ st.asked=Math.max(0,st.asked-(st.busy||!st.q?0:1)); next(); });
 
 /* ---------- settings ---------- */
 function chips(el,items,cur,on){
@@ -154,6 +247,35 @@ document.querySelectorAll("[data-fbr]").forEach(b=>b.addEventListener("click",()
 }));
 showRange();
 chips($("fbNotes"),[["nat","Naturals"],["all","All notes"]],st.notes,v=>{st.notes=v;reset();});
+/* intervals: All, or groups. From All, a group click = that group only; after that, groups toggle (never none). */
+function ivChips(){
+  const el=$("fbIvs"); el.innerHTML="";
+  const add=(t,on,fn)=>{const b=document.createElement("button"); b.type="button"; b.textContent=t; b.setAttribute("aria-pressed",on); b.onclick=()=>{fn(); ivChips(); reset();}; el.appendChild(b);};
+  const all=st.ivs.size===12;
+  add("All",all,()=>{st.ivs=new Set(IV_GROUPS.flatMap(g=>g[1]));});
+  for(const[t,ns] of IV_GROUPS){
+    const on=!all&&ns.every(n=>st.ivs.has(n));
+    add(t,on,()=>{
+      if(all){ st.ivs=new Set(ns); return; }
+      if(on){ const left=[...st.ivs].filter(n=>!ns.includes(n)); if(left.length) st.ivs=new Set(left); }
+      else ns.forEach(n=>st.ivs.add(n));
+    });
+  }
+}
+ivChips();
+chips($("fbB"),[["off","Off"],["on","On"]],st.bsh,v=>{st.bsh=v;reset();});
+const SUB={notes:"Learn every note on the neck, frets 0–12, one position at a time.",
+  iv:"Every interval has a shape on the neck. Learn the shapes, one position at a time."};
+function modeLabels(){
+  const w=st.kind==="iv"?"interval":"note";
+  document.querySelectorAll("[data-fbm]").forEach(b=>b.textContent=(b.dataset.fbm==="guess"?"Guess the ":"Find the ")+w);
+  $("fbNew").textContent="New "+w; $("fbSub").textContent=SUB[st.kind];
+  $("fbNotesSet").hidden=st.kind==="iv"; $("fbIvSet").hidden=$("fbBSet").hidden=st.kind!=="iv";
+}
+document.querySelectorAll("[data-fbk]").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll("[data-fbk]").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  st.kind=b.dataset.fbk; st.q=null; modeLabels(); reset();
+}));
 document.querySelectorAll("[data-fbm]").forEach(b=>b.addEventListener("click",()=>{
   document.querySelectorAll("[data-fbm]").forEach(x=>x.setAttribute("aria-pressed",x===b));
   st.mode=b.dataset.fbm; $("fbAns").hidden=$("fbHear").hidden=st.mode!=="guess"; audio(); reset();

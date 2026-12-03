@@ -287,6 +287,18 @@ main .muted{max-width:70ch}
 .fb-step button:hover{color:var(--accent);background:var(--accent-soft)}
 .fb-step b{min-width:26px;text-align:center;font:700 16px var(--display)}
 .fb-target{color:var(--accent)}
+.fb-kind{display:inline-flex;align-self:flex-start;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.fb-kind button{border:0;background:none;padding:10px 26px;font:700 16px var(--display);color:var(--muted);cursor:pointer;letter-spacing:.02em}
+.fb-kind button+button{border-left:1px solid var(--line)}
+.fb-kind button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.fb-kind button:hover:where(:not([aria-pressed="true"])){color:var(--fg)}
+.fb-c.rt i{background:var(--fg);font-size:14px}
+.fb-c.qo i{background:var(--surface);color:var(--accent);border:2px solid var(--accent);font-size:15px}
+.fb-ans.iv button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;white-space:normal}
+.fb-ans.iv button small{font-size:10px;font-weight:600;color:var(--muted);line-height:1.15}
+.fb-ans.iv button.right small,.fb-ans.iv button.wrong small{color:inherit}
+.fb-rule{border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;padding:10px 14px;font-size:14px;line-height:1.5}
+.fb-rule b{font-weight:800}
 .fb-wrap{overflow-x:auto;padding-bottom:4px}
 .fb-neck{display:grid;grid-template-columns:22px 52px repeat(12,minmax(48px,1fr));min-width:760px;user-select:none}
 .fb-sn{display:grid;place-items:center;font:700 13px var(--display);color:var(--muted)}
@@ -316,7 +328,7 @@ main .muted{max-width:70ch}
 .fb-ans button:disabled{cursor:default;opacity:.45}
 .fb-ans button.right{opacity:1;border:2px solid var(--good);color:var(--good)}
 .fb-ans button.wrong{opacity:1;border:2px solid oklch(0.5 0.15 29);color:oklch(0.5 0.15 29);text-decoration:line-through}
-@media (prefers-color-scheme:dark){.fb-c{background:#2e2826;border-right-color:#5a514d}.fb-c.stretch{background:#29231f}.fb-c.off,.fb-c.off.open{background:#1d1918}.fb-c::before{background:#a59c99}.fb-ans button{background:var(--surface);color:var(--fg)}}
+@media (prefers-color-scheme:dark){.fb-c{background:#2e2826;border-right-color:#5a514d}.fb-c.stretch{background:#29231f}.fb-c.off,.fb-c.off.open{background:#1d1918}.fb-c::before{background:#a59c99}.fb-ans button{background:var(--surface);color:var(--fg)}.fb-kind{background:var(--surface)}}
 /* keyboard */
 .kb{position:relative;height:150px;display:flex;user-select:none}
 .kb .w{flex:1;border:1px solid #c9d3d5;border-left:0;background:#fff;border-radius:0 0 6px 6px;position:relative;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:6px;font-size:11px;color:var(--muted)}
@@ -392,7 +404,7 @@ main .muted{max-width:70ch}
     <div class="brand">
       <div class="dot" aria-hidden="true"></div>
       <div><div class="name">RED PICK MUSIC</div><div class="sub">GUITAR STUDIES</div></div>
-      <span class="hdr-build">Build <span id="buildNo">26</span></span>
+      <span class="hdr-build">Build <span id="buildNo">27</span></span>
     </div>
     <nav class="nav" role="tablist">
       <button role="tab" aria-selected="true" data-tab="home">Homework</button>
@@ -656,8 +668,12 @@ main .muted{max-width:70ch}
   <!-- FRETBOARD NOTES: frets 0–12, Guess the note / Find the note, by position (fretboard.js) -->
   <section id="fretboard" hidden style="flex-direction:column;gap:22px">
     <div>
-      <h1>Fretboard notes</h1>
-      <div class="muted">Learn every note on the neck, frets 0–12, one position at a time.</div>
+      <h1>Fretboard</h1>
+      <div class="muted" id="fbSub">Learn every note on the neck, frets 0–12, one position at a time.</div>
+    </div>
+    <div class="fb-kind" role="tablist">
+      <button data-fbk="notes" aria-pressed="true">Notes</button>
+      <button data-fbk="iv" aria-pressed="false">Intervals</button>
     </div>
     <div class="iv-modes" role="tablist">
       <button data-fbm="guess" aria-pressed="true">Guess the note</button>
@@ -670,7 +686,9 @@ main .muted{max-width:70ch}
           <span>Lowest</span><span class="fb-step"><button type="button" data-fbr="lo:-1" aria-label="Lowest fret down">▼</button><b id="fbLo">0</b><button type="button" data-fbr="lo:1" aria-label="Lowest fret up">▲</button></span>
           <span>Highest</span><span class="fb-step"><button type="button" data-fbr="hi:-1" aria-label="Highest fret down">▼</button><b id="fbHi">5</b><button type="button" data-fbr="hi:1" aria-label="Highest fret up">▲</button></span>
         </div></div>
-      <div><div class="label" style="margin-bottom:8px">Notes</div><div class="chips" id="fbNotes"></div></div>
+      <div id="fbNotesSet"><div class="label" style="margin-bottom:8px">Notes</div><div class="chips" id="fbNotes"></div></div>
+      <div id="fbIvSet" hidden><div class="label" style="margin-bottom:8px">Intervals</div><div class="chips" id="fbIvs"></div></div>
+      <div id="fbBSet" hidden><div class="label" style="margin-bottom:8px">B-string shapes</div><div class="chips" id="fbB"></div></div>
     </div>
     <div class="card fb-card">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
@@ -680,6 +698,7 @@ main .muted{max-width:70ch}
       <div class="fb-wrap"><div class="fb-neck" id="fbNeck"></div></div>
       <div class="fb-ans" id="fbAns"></div>
       <div class="iv-read" id="fbRead"></div>
+      <div class="fb-rule" id="fbRule" hidden></div>
       <div class="controls"><button class="btn" id="fbHear">Hear it</button><button class="btn ghost" id="fbNew">New note</button></div>
     </div>
   </section>
@@ -845,14 +864,14 @@ $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory();
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
-<script src="ear-labels.js?v=26"></script>
-<script src="ear-roll.js?v=26"></script>
-<script src="ear-scales.js?v=26"></script>
-<script src="ear-intervals.js?v=26"></script>
-<script src="ear-chords.js?v=26"></script>
-<script src="ear-itrainer.js?v=26"></script>
-<script src="ear-sequences.js?v=26"></script>
-<script src="ear-modes.js?v=26"></script>
-<script src="fretboard.js?v=26"></script>
+<script src="ear-labels.js?v=27"></script>
+<script src="ear-roll.js?v=27"></script>
+<script src="ear-scales.js?v=27"></script>
+<script src="ear-intervals.js?v=27"></script>
+<script src="ear-chords.js?v=27"></script>
+<script src="ear-itrainer.js?v=27"></script>
+<script src="ear-sequences.js?v=27"></script>
+<script src="ear-modes.js?v=27"></script>
+<script src="fretboard.js?v=27"></script>
 </body>
 </html>
