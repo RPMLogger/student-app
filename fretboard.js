@@ -10,10 +10,10 @@ const SHARP=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
 const FLAT =["C","D♭","D","E♭","E","F","G♭","G","A♭","A","B♭","B"];
 const NAT=new Set([0,2,4,5,7,9,11]);
 const FRETS=12;
-const st={mode:"guess",pos:1,notes:"nat",q:null,found:new Set(),tries:0,first:0,asked:0,t0:0,times:[],busy:false,last:null};
+const st={mode:"guess",pos:1,lo:0,hi:5,notes:"nat",q:null,found:new Set(),tries:0,first:0,asked:0,t0:0,times:[],busy:false,last:null};
 
 const nm=pc=>(st.notes==="flat"?FLAT:SHARP)[pc];
-const range=()=>st.pos===0?[0,FRETS]:[st.pos-1,st.pos+4];
+const range=()=>[st.lo,st.hi];                                  // lowest..highest fret (a position fills it in)
 const inRange=f=>{const[a,b]=range();return f>=a&&f<=b;};
 const spots=()=>{const r=[];for(let s=0;s<6;s++)for(let f=0;f<=FRETS;f++) if(inRange(f)) r.push({s,f,m:OPEN[s]+f});return r;};
 const pool=()=>st.notes==="nat"?[...NAT]:[...Array(12).keys()];
@@ -55,7 +55,7 @@ function drawNeck(){
       const c=document.createElement("button"); c.type="button"; c.className="fb-c"+(f===0?" open":"");
       c.dataset.s=s; c.dataset.f=f; c.style.setProperty("--w",(4-s*0.45)+"px");
       if(!inRange(f)){c.classList.add("off"); c.disabled=true; c.tabIndex=-1;}
-      else if(st.pos&&(f===a||f===b)) c.classList.add("stretch");
+      else if(st.pos>0&&(f===a||f===b)) c.classList.add("stretch");
       if((f===3||f===5||f===7||f===9)&&s===2) c.classList.add("inlay");
       if(f===12&&(s===1||s===3)) c.classList.add("inlay");
       c.setAttribute("aria-label",SNAME[s]+" string, fret "+f);
@@ -67,7 +67,7 @@ function drawNeck(){
   el.appendChild(Object.assign(document.createElement("div"),{className:"fb-sn"}));
   for(let f=0;f<=FRETS;f++){
     const d=document.createElement("div"); d.className="fb-num"+([3,5,7,9,12].includes(f)?" mark":"");
-    let fing=""; if(st.pos&&inRange(f)) fing=["1s","1","2","3","4","4s"][f-a];
+    let fing=""; if(st.pos>0&&inRange(f)) fing=["1s","1","2","3","4","4s"][f-a];
     d.innerHTML=`<b>${f}</b><span>${fing}</span>`; el.appendChild(d);
   }
 }
@@ -142,7 +142,16 @@ function chips(el,items,cur,on){
 }
 const ORD=["","1st","2nd","3rd","4th","5th","6th","7th","8th"];
 function reset(){ audio(); st.first=0; st.asked=0; st.times=[]; st.last=null; next(); }
-chips($("fbPos"),[...[1,2,3,4,5,6,7,8].map(n=>[n,ORD[n]]),[0,"Whole neck"]],st.pos,v=>{st.pos=v;reset();});
+chips($("fbPos"),[...[1,2,3,4,5,6,7,8].map(n=>[n,ORD[n]]),[0,"Whole neck"]],st.pos,v=>{
+  st.pos=v; if(v>0){st.lo=v-1;st.hi=v+4;}else{st.lo=0;st.hi=FRETS;} showRange(); reset();});
+/* fret range: lowest / highest fret, 0–12, ▲▼ arrows; moving them = custom range (no position picked) */
+function showRange(){ $("fbLo").textContent=st.lo; $("fbHi").textContent=st.hi; }
+document.querySelectorAll("[data-fbr]").forEach(b=>b.addEventListener("click",()=>{
+  const[k,d]=b.dataset.fbr.split(":"); const v=st[k]+(+d);
+  if(k==="lo"&&(v<0||v>st.hi)) return; if(k==="hi"&&(v>FRETS||v<st.lo)) return;
+  st[k]=v; st.pos=-1; [...$("fbPos").children].forEach(x=>x.setAttribute("aria-pressed","false")); showRange(); reset();
+}));
+showRange();
 chips($("fbNotes"),[["nat","Naturals"],["sharp","All notes with ♯"],["flat","All notes with ♭"]],st.notes,v=>{st.notes=v;reset();});
 document.querySelectorAll("[data-fbm]").forEach(b=>b.addEventListener("click",()=>{
   document.querySelectorAll("[data-fbm]").forEach(x=>x.setAttribute("aria-pressed",x===b));
