@@ -404,7 +404,7 @@ main .muted{max-width:70ch}
     <div class="brand">
       <div class="dot" aria-hidden="true"></div>
       <div><div class="name">RED PICK MUSIC</div><div class="sub">GUITAR STUDIES</div></div>
-      <span class="hdr-build">Build <span id="buildNo">27</span></span>
+      <span class="hdr-build">Build <span id="buildNo">28</span></span>
     </div>
     <nav class="nav" role="tablist">
       <button role="tab" aria-selected="true" data-tab="home">Homework</button>
@@ -687,8 +687,10 @@ main .muted{max-width:70ch}
           <span>Highest</span><span class="fb-step"><button type="button" data-fbr="hi:-1" aria-label="Highest fret down">▼</button><b id="fbHi">5</b><button type="button" data-fbr="hi:1" aria-label="Highest fret up">▲</button></span>
         </div></div>
       <div id="fbNotesSet"><div class="label" style="margin-bottom:8px">Notes</div><div class="chips" id="fbNotes"></div></div>
+      <div id="fbRangeSet" hidden><div class="label" style="margin-bottom:8px">Range</div><div class="chips" id="fbRange"></div></div>
       <div id="fbIvSet" hidden><div class="label" style="margin-bottom:8px">Intervals</div><div class="chips" id="fbIvs"></div></div>
       <div id="fbBSet" hidden><div class="label" style="margin-bottom:8px">B-string shapes</div><div class="chips" id="fbB"></div></div>
+      <div><div class="label" style="margin-bottom:8px">Sound</div><div class="chips" id="fbSound"></div></div>
     </div>
     <div class="card fb-card">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
@@ -864,14 +866,14 @@ $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory();
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
-<script src="ear-labels.js?v=27"></script>
-<script src="ear-roll.js?v=27"></script>
-<script src="ear-scales.js?v=27"></script>
-<script src="ear-intervals.js?v=27"></script>
-<script src="ear-chords.js?v=27"></script>
-<script src="ear-itrainer.js?v=27"></script>
-<script src="ear-sequences.js?v=27"></script>
-<script src="ear-modes.js?v=27"></script>
-<script src="fretboard.js?v=27"></script>
+<script src="ear-labels.js?v=28"></script>
+<script src="ear-roll.js?v=28"></script>
+<script src="ear-scales.js?v=28"></script>
+<script src="ear-intervals.js?v=28"></script>
+<script src="ear-chords.js?v=28"></script>
+<script src="ear-itrainer.js?v=28"></script>
+<script src="ear-sequences.js?v=28"></script>
+<script src="ear-modes.js?v=28"></script>
+<script src="fretboard.js?v=28"></script>
 </body>
 </html>
