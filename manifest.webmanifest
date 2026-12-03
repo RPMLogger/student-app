@@ -3,7 +3,7 @@
   "short_name": "RPM Practice",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "minimal-ui",
   "background_color": "#ffffff",
   "theme_color": "#a3342c",
   "icons": [
