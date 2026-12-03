@@ -276,6 +276,38 @@ main .muted{max-width:70ch}
 .iv-ans button.right{opacity:1;border:2px solid var(--good);color:var(--good)}
 .iv-ans button.wrong{opacity:1;border:2px solid oklch(0.5 0.15 29);color:oklch(0.5 0.15 29);text-decoration:line-through}
 @media (max-width:640px){.iv-ans{grid-template-columns:repeat(6,1fr)}}
+/* fretboard notes */
+.fb-set{display:flex;flex-wrap:wrap;gap:18px 40px}
+.fb-card{display:flex;flex-direction:column;gap:18px}
+.fb-target{color:var(--accent)}
+.fb-wrap{overflow-x:auto;padding-bottom:4px}
+.fb-neck{display:grid;grid-template-columns:22px 52px repeat(12,minmax(48px,1fr));min-width:760px;user-select:none}
+.fb-sn{display:grid;place-items:center;font:700 13px var(--display);color:var(--muted)}
+.fb-c{position:relative;height:40px;border:0;padding:0;background:#f3eee9;border-right:3px solid #b9b1ab;cursor:pointer;display:grid;place-items:center}
+.fb-c::before{content:"";position:absolute;left:0;right:-3px;top:50%;height:var(--w);transform:translateY(-50%);background:#8d8580;z-index:0}
+.fb-c.open{background:var(--surface);border-right:7px solid #6e6663}
+.fb-c.open::before{right:-7px}
+.fb-c.inlay::after{content:"";position:absolute;left:50%;bottom:-6px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#cfc6bf;z-index:1}
+.fb-c.stretch{background:#f8f5f2}
+.fb-c.off{background:#faf8f6;cursor:default}
+.fb-c.off::before{opacity:.35}
+.fb-c.off.open{background:var(--surface)}
+.fb-c i{position:relative;z-index:2;font:800 13px var(--display);font-style:normal;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.fb-c:hover:where(:not(:disabled)) i:empty{outline:2px solid var(--accent);background:var(--surface)}
+.fb-c.q i{background:var(--accent);font-size:15px;box-shadow:0 0 0 4px var(--accent-soft)}
+.fb-c.ok i{background:var(--good)}
+.fb-c.bad i{background:var(--fg)}
+.fb-num{text-align:center;padding-top:8px;font-size:12px;color:var(--muted);line-height:1.3}
+.fb-num b{display:block;font-weight:600}
+.fb-num.mark b{color:var(--fg)}
+.fb-num span{font-weight:700;color:var(--accent)}
+.fb-ans{display:grid;grid-template-columns:repeat(var(--n,12),minmax(0,64px));gap:6px}
+.fb-ans button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:10px 0;font-weight:700;font-size:16px;cursor:pointer}
+.fb-ans button:hover:where(:not(:disabled)){border-color:var(--accent)}
+.fb-ans button:disabled{cursor:default;opacity:.45}
+.fb-ans button.right{opacity:1;border:2px solid var(--good);color:var(--good)}
+.fb-ans button.wrong{opacity:1;border:2px solid oklch(0.5 0.15 29);color:oklch(0.5 0.15 29);text-decoration:line-through}
+@media (prefers-color-scheme:dark){.fb-c{background:#2e2826;border-right-color:#5a514d}.fb-c.stretch{background:#29231f}.fb-c.off,.fb-c.off.open{background:#1d1918}.fb-c::before{background:#a59c99}.fb-ans button{background:var(--surface);color:var(--fg)}}
 /* keyboard */
 .kb{position:relative;height:150px;display:flex;user-select:none}
 .kb .w{flex:1;border:1px solid #c9d3d5;border-left:0;background:#fff;border-radius:0 0 6px 6px;position:relative;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:6px;font-size:11px;color:var(--muted)}
@@ -359,6 +391,7 @@ main .muted{max-width:70ch}
       <button role="tab" aria-selected="false" data-tab="theory">Theory</button>
       <button role="tab" aria-selected="false" data-tab="songs">Interval songs</button>
       <button role="tab" aria-selected="false" data-tab="ivcheck">Interval checker</button>
+      <button role="tab" aria-selected="false" data-tab="fretboard">Fretboard</button>
     </nav>
   </div>
 </header>
@@ -610,6 +643,32 @@ main .muted{max-width:70ch}
     </div>
   </section>
 
+  <!-- FRETBOARD NOTES: frets 0–12, Guess the note / Find the note, by position (fretboard.js) -->
+  <section id="fretboard" hidden style="flex-direction:column;gap:22px">
+    <div>
+      <h1>Fretboard notes</h1>
+      <div class="muted">Learn every note on the neck, frets 0–12, one position at a time.</div>
+    </div>
+    <div class="iv-modes" role="tablist">
+      <button data-fbm="guess" aria-pressed="true">Guess the note</button>
+      <button data-fbm="find" aria-pressed="false">Find the note</button>
+    </div>
+    <div class="fb-set">
+      <div><div class="label" style="margin-bottom:8px">Position</div><div class="chips" id="fbPos"></div></div>
+      <div><div class="label" style="margin-bottom:8px">Notes</div><div class="chips" id="fbNotes"></div></div>
+    </div>
+    <div class="card fb-card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+        <div class="iv-q" id="fbQ"></div>
+        <div class="muted" id="fbScore" style="font-size:14px"></div>
+      </div>
+      <div class="fb-wrap"><div class="fb-neck" id="fbNeck"></div></div>
+      <div class="fb-ans" id="fbAns"></div>
+      <div class="iv-read" id="fbRead"></div>
+      <div class="controls"><button class="btn ghost" id="fbNew">New note</button></div>
+    </div>
+  </section>
+
   <!-- INTERVAL SONGS (read from interval-songs.md, the one list we edit) -->
   <section id="songs" hidden style="flex-direction:column;gap:22px">
     <div>
@@ -678,7 +737,7 @@ const all=TREE.flatMap(t=>t.skills.map(s=>({...s,lvl:t.lvl})));
 document.querySelector(".nav").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b) return;
   document.querySelectorAll(".nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
-  ["home","tree","tools","theory","songs","ivcheck"].forEach(id=>{const el=$(id); el.hidden=id!==b.dataset.tab; el.style.display=el.hidden?"":"flex";});
+  ["home","tree","tools","theory","songs","ivcheck","fretboard"].forEach(id=>{const el=$(id); el.hidden=id!==b.dataset.tab; el.style.display=el.hidden?"":"flex";});
   window.scrollTo(0,0);
 });
 
@@ -779,5 +838,6 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=
 <script src="ear-itrainer.js"></script>
 <script src="ear-sequences.js"></script>
 <script src="ear-modes.js"></script>
+<script src="fretboard.js"></script>
 </body>
 </html>
