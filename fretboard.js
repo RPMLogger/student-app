@@ -1,6 +1,6 @@
 /* Fretboard notes · frets 0–12, high e on top (like tab).
    Modes: Guess the note (a spot lights up, name it) · Find the note (click every spot of that note).
-   Settings: Position (1st–8th or Whole neck) · Notes (Naturals / All with sharps / All with flats).
+   Settings: Position (1st–8th or Whole neck) · Notes (Naturals / All notes, accidentals named both ways: A♯/B♭).
    Position N = 1st finger on fret N, fingers 1–4 on N..N+3, stretches 1s = N−1 and 4s = N+4 (6 frets).
    Sound: the piano samples (A2–G4), pitched to the guitar note (E2–E5). */
 (function(){
@@ -12,7 +12,8 @@ const NAT=new Set([0,2,4,5,7,9,11]);
 const FRETS=12;
 const st={mode:"guess",pos:1,lo:0,hi:5,notes:"nat",q:null,found:new Set(),tries:0,first:0,asked:0,t0:0,times:[],busy:false,last:null};
 
-const nm=pc=>(st.notes==="flat"?FLAT:SHARP)[pc];
+const nm=pc=>NAT.has(pc)?SHARP[pc]:SHARP[pc]+"/"+FLAT[pc];             // A♯/B♭ = one note, both names
+const dot=pc=>NAT.has(pc)?SHARP[pc]:`<span class="two">${SHARP[pc]}<br>${FLAT[pc]}</span>`; // on the neck: stacked
 const range=()=>[st.lo,st.hi];                                  // lowest..highest fret (a position fills it in)
 const inRange=f=>{const[a,b]=range();return f>=a&&f<=b;};
 const spots=()=>{const r=[];for(let s=0;s<6;s++)for(let f=0;f<=FRETS;f++) if(inRange(f)) r.push({s,f,m:OPEN[s]+f});return r;};
@@ -72,7 +73,7 @@ function drawNeck(){
   }
 }
 const cell=(s,f)=>$("fbNeck").querySelector(`.fb-c[data-s="${s}"][data-f="${f}"]`);
-function mark(s,f,cls,text){ const c=cell(s,f); if(!c) return; c.classList.remove("q","ok","bad"); if(cls) c.classList.add(cls); c.querySelector("i").textContent=text||""; }
+function mark(s,f,cls,text){ const c=cell(s,f); if(!c) return; c.classList.remove("q","ok","bad"); if(cls) c.classList.add(cls); c.querySelector("i").innerHTML=text||""; }
 
 /* ---------- score ---------- */
 function score(){
@@ -114,7 +115,7 @@ $("fbAns").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b||b.disabled||st.busy||st.mode!=="guess") return;
   const pc=+b.dataset.pc, q=st.q;
   if(pc===q.m%12){
-    b.classList.add("right"); mark(q.s,q.f,"ok",nm(pc)); play(q.m);
+    b.classList.add("right"); mark(q.s,q.f,"ok",dot(pc)); play(q.m);
     $("fbRead").innerHTML=`<span class="ok">${nm(pc)}</span><span class="muted">${SNAME[q.s]} string, fret ${q.f}</span>`;
     [...$("fbAns").children].forEach(x=>x.disabled=true); done();
   }else{ b.classList.add("wrong"); b.disabled=true; st.tries++; buzz(); }
@@ -125,11 +126,11 @@ $("fbNeck").addEventListener("click",e=>{
   if(st.mode==="guess"){ play(m); return; }                       // in Guess, clicking just plays the sound
   const key=s+"-"+f; if(st.found.has(key)) { play(m); return; }
   if(m%12===st.q.pc){
-    st.found.add(key); mark(s,f,"ok",nm(m%12)); play(m);
+    st.found.add(key); mark(s,f,"ok",dot(m%12)); play(m);
     $("fbRead").innerHTML=`<span class="muted">${st.found.size} of ${st.q.total} found</span>`;
     if(st.found.size===st.q.total){ $("fbRead").innerHTML=`<span class="ok">All ${st.q.total} found</span>`; done(); }
   }else{
-    st.tries++; buzz(); mark(s,f,"bad",nm(m%12));
+    st.tries++; buzz(); mark(s,f,"bad",dot(m%12));
     setTimeout(()=>{ if(!st.found.has(key)) mark(s,f,"",""); },900);
   }
 });
@@ -152,7 +153,7 @@ document.querySelectorAll("[data-fbr]").forEach(b=>b.addEventListener("click",()
   st[k]=v; st.pos=-1; [...$("fbPos").children].forEach(x=>x.setAttribute("aria-pressed","false")); showRange(); reset();
 }));
 showRange();
-chips($("fbNotes"),[["nat","Naturals"],["sharp","All notes with ♯"],["flat","All notes with ♭"]],st.notes,v=>{st.notes=v;reset();});
+chips($("fbNotes"),[["nat","Naturals"],["all","All notes"]],st.notes,v=>{st.notes=v;reset();});
 document.querySelectorAll("[data-fbm]").forEach(b=>b.addEventListener("click",()=>{
   document.querySelectorAll("[data-fbm]").forEach(x=>x.setAttribute("aria-pressed",x===b));
   st.mode=b.dataset.fbm; $("fbAns").hidden=$("fbHear").hidden=st.mode!=="guess"; audio(); reset();

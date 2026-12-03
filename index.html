@@ -301,6 +301,8 @@ main .muted{max-width:70ch}
 .fb-c.off.open{background:var(--surface)}
 .fb-c i{position:relative;z-index:2;font:800 13px var(--display);font-style:normal;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff}
 .fb-c:hover:where(:not(:disabled)) i:empty{outline:2px solid var(--accent);background:var(--surface)}
+.fb-c i:has(.two){width:38px;height:38px}
+.fb-c i .two{font-size:12px;line-height:1.05;letter-spacing:-.02em}
 .fb-c.q i{background:var(--accent);font-size:15px;box-shadow:0 0 0 4px var(--accent-soft)}
 .fb-c.ok i{background:var(--good)}
 .fb-c.bad i{background:var(--fg)}
@@ -308,8 +310,8 @@ main .muted{max-width:70ch}
 .fb-num b{display:block;font-weight:600}
 .fb-num.mark b{color:var(--fg)}
 .fb-num span{font-weight:700;color:var(--accent)}
-.fb-ans{display:grid;grid-template-columns:repeat(var(--n,12),minmax(0,64px));gap:6px}
-.fb-ans button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:10px 0;font-weight:700;font-size:16px;cursor:pointer}
+.fb-ans{display:grid;grid-template-columns:repeat(var(--n,12),minmax(0,72px));gap:6px}
+.fb-ans button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:10px 0;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
 .fb-ans button:hover:where(:not(:disabled)){border-color:var(--accent)}
 .fb-ans button:disabled{cursor:default;opacity:.45}
 .fb-ans button.right{opacity:1;border:2px solid var(--good);color:var(--good)}
@@ -390,7 +392,7 @@ main .muted{max-width:70ch}
     <div class="brand">
       <div class="dot" aria-hidden="true"></div>
       <div><div class="name">RED PICK MUSIC</div><div class="sub">GUITAR STUDIES</div></div>
-      <span class="hdr-build">Build <span id="buildNo">25</span></span>
+      <span class="hdr-build">Build <span id="buildNo">26</span></span>
     </div>
     <nav class="nav" role="tablist">
       <button role="tab" aria-selected="true" data-tab="home">Homework</button>
@@ -843,14 +845,14 @@ $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory();
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
-<script src="ear-labels.js?v=25"></script>
-<script src="ear-roll.js?v=25"></script>
-<script src="ear-scales.js?v=25"></script>
-<script src="ear-intervals.js?v=25"></script>
-<script src="ear-chords.js?v=25"></script>
-<script src="ear-itrainer.js?v=25"></script>
-<script src="ear-sequences.js?v=25"></script>
-<script src="ear-modes.js?v=25"></script>
-<script src="fretboard.js?v=25"></script>
+<script src="ear-labels.js?v=26"></script>
+<script src="ear-roll.js?v=26"></script>
+<script src="ear-scales.js?v=26"></script>
+<script src="ear-intervals.js?v=26"></script>
+<script src="ear-chords.js?v=26"></script>
+<script src="ear-itrainer.js?v=26"></script>
+<script src="ear-sequences.js?v=26"></script>
+<script src="ear-modes.js?v=26"></script>
+<script src="fretboard.js?v=26"></script>
 </body>
 </html>
