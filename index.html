@@ -395,6 +395,65 @@ main .muted{max-width:70ch}
 .roll.tab .roll-names span{position:absolute;left:0;width:26px;text-align:center;transform:translateY(-50%);font:700 12px var(--display);color:var(--muted)}
 .roll.tab .roll-head{z-index:3}
 .roll.tab .roll-bl{top:44px;bottom:30px}
+/* Strum tab */
+.st-roll{height:184px}
+.st-track{right:auto;background-image:repeating-linear-gradient(90deg,var(--muted) 0 2px,transparent 2px 640px),repeating-linear-gradient(90deg,#cfc8c5 0 1px,transparent 1px 160px),repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 40px);background-position:0 0}
+.st-track>div,.st-words>div{position:absolute;white-space:nowrap}
+.st-words{position:absolute;inset:0}
+.st-sec{top:6px;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:#fff;padding:0 3px}
+.st-ch{top:26px;font:800 17px var(--display);color:var(--accent)}
+.st-ct{top:56px;font:11px ui-monospace,Menlo,monospace;color:var(--muted)}
+.st-ct.b{color:var(--fg);font-weight:700}
+.st-st{top:76px;font:700 26px/1 -apple-system,Helvetica,Arial,sans-serif;color:var(--fg);transition:color .12s,transform .12s}
+.st-st.bor{color:#bdb5b2}
+.st-st.on{color:var(--accent);transform:scale(1.35)}
+.st-lead{top:82px;font:italic 12px var(--body);color:var(--muted)}
+.st-hold{top:124px;height:36px;background:var(--accent-soft)}
+.st-w{top:132px;font:600 16px var(--body)}
+.st-lyr textarea{width:100%;box-sizing:border-box;height:90px;font:14px/1.45 var(--body);padding:10px 12px;border:1px solid var(--line);border-radius:10px;resize:vertical;margin-bottom:12px;background:#fff;color:var(--fg)}
+.st-row{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;margin-bottom:10px}
+.st-count{font-size:13px;font-weight:600;color:var(--muted);align-self:center;min-width:220px}
+.st-count.ok{color:var(--accent)} .st-count.bad{color:oklch(0.5 0.15 29)}
+.st-paper{overflow-x:auto}
+.st-title{font:800 22px var(--display)}
+.st-meta{font-size:13px;margin:2px 0 22px}
+.st-line{display:grid;grid-template-columns:44px repeat(32,minmax(0,1fr));min-width:900px;margin-bottom:26px;break-inside:avoid}
+.st-line>div{height:24px;display:flex;align-items:center;padding-left:3px;position:relative;white-space:nowrap;border-left:1px solid var(--line)}
+.st-line>.pad{border-left:none}
+.st-line>.lab{border-left:none;color:var(--muted);font-size:11px;padding-left:0}
+.st-line>.lab-ch{height:30px;align-items:flex-end;padding-bottom:4px}
+.st-line>.beat{border-left:1px solid #b9b1ae}
+.st-line>.bar{border-left:2px solid var(--fg)}
+.st-line>.end{border-right:2px solid var(--fg)}
+.st-line>.sec{height:18px;border-left:none;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.st-line .r-ch{height:30px;align-items:flex-end;padding-bottom:3px;font-weight:800;color:var(--accent);font-size:13px}
+.st-line .r-ch span{position:absolute;left:3px;bottom:3px;z-index:1}
+.st-line .r-ch span.up{bottom:16px}
+.st-line .r-ct{font:11px ui-monospace,Menlo,monospace;color:var(--muted)}
+.st-line .r-ct.b1{color:var(--fg);font-weight:700}
+.st-line .r-st{font:700 14px ui-monospace,Menlo,monospace}
+.st-line .r-st.bor{color:#bdb5b2}
+.st-line .arw{font:700 20px/1 -apple-system,Helvetica,Arial,sans-serif}
+.st-line .leadnote{position:absolute;left:4px;font:italic 11px var(--body);color:var(--muted)}
+.st-line .r-w{height:28px;cursor:text;font-size:13px}
+.st-line .r-w.hold{background:var(--accent-soft)}
+.st-line .r-w.on{box-shadow:inset 2px 0 0 var(--accent)}
+.nohold .st-line .r-w.hold{background:none}
+.nohold .st-line .r-w.on{box-shadow:none}
+.st-line .r-w .sy{position:absolute;left:4px;z-index:1;pointer-events:none}
+.st-line .r-w .sy.tight{font-size:11px;letter-spacing:-.2px}
+.st-line .r-w .sy.edited{color:var(--accent)}
+.st-line .r-w .sy.empty{color:#c9c2bf}
+.st-line .r-w input{position:absolute;left:0;top:2px;z-index:3;width:90px;font:13px var(--body);padding:2px 4px;border:1px solid var(--accent);border-radius:4px}
+.st-legend{font-size:12px;margin-top:4px}
+@media print{
+  @page{size:letter landscape;margin:.35in .4in}
+  body.print-strum *{visibility:hidden}
+  body.print-strum #stPaper,body.print-strum #stPaper *{visibility:visible}
+  body.print-strum #stPaper{position:absolute;left:0;top:0;width:100%;border:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.print-strum .st-line{min-width:0;margin-bottom:18px}
+  body.print-strum .sy.empty{visibility:hidden}
+}
 .roll.tab .roll-gb{top:22px;bottom:auto;height:5px;border-radius:3px;background:var(--muted);opacity:.28}
 .roll.tab .roll-gb.alt{opacity:.14}
 .roll.tab .roll-r{top:110px;color:#d5cecb}
@@ -437,7 +496,7 @@ main .muted{max-width:70ch}
     <div class="brand">
       <div class="dot" aria-hidden="true"></div>
       <div><div class="name">RED PICK MUSIC</div><div class="sub">GUITAR STUDIES</div></div>
-      <span class="hdr-build">Build <span id="buildNo">32</span></span>
+      <span class="hdr-build">Build <span id="buildNo">33</span></span>
     </div>
     <nav class="nav" role="tablist">
       <button role="tab" aria-selected="true" data-tab="home">Homework</button>
@@ -448,6 +507,7 @@ main .muted{max-width:70ch}
       <button role="tab" aria-selected="false" data-tab="ivcheck">Interval checker</button>
       <button role="tab" aria-selected="false" data-tab="fretboard">Fretboard</button>
       <button role="tab" aria-selected="false" data-tab="reading">Reading</button>
+      <button role="tab" aria-selected="false" data-tab="strum">Strum</button>
     </nav>
   </div>
 </header>
@@ -756,6 +816,41 @@ main .muted{max-width:70ch}
     <p class="how muted" style="line-height:1.6;margin:0;max-width:70ch"><b>How to practise:</b> play each note as it reaches the line. The numbers are frets, the lines are strings (high e on top). Rhythm is marked like in the book: a stem for quarter notes, a stem and a circle for half notes, a circle alone for whole notes, a beam joining 8th notes, a curve under tied notes (hold, don't play again). The beat counts are underneath. Slow the tempo down until it's clean, then read it from the book with the metronome.</p>
   </section>
 
+  <!-- STRUM: strumming pattern on 16th-note paper with the words on their 16ths, rolling player (strum.js) -->
+  <section id="strum" hidden style="flex-direction:column;gap:22px">
+    <div>
+      <h1>Strum</h1>
+      <div class="muted">A song's strumming pattern on 16th notes, with each word placed on the 16th where it's sung. Press Start to play along.</div>
+    </div>
+    <div class="card ex-card">
+      <div><div class="label" style="margin-bottom:8px">Song</div><div class="chips" id="stSong"></div></div>
+      <div><div class="label" style="margin-bottom:8px">Part</div><div class="chips" id="stSec"></div></div>
+      <div id="stCtl"></div>
+      <div style="display:flex;gap:28px;flex-wrap:wrap">
+        <div><div class="label" style="margin-bottom:8px">Loop</div><div class="chips st-opt" data-k="loop"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+        <div><div class="label" style="margin-bottom:8px">Strum sound</div><div class="chips st-opt" data-k="sound"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+        <div><div class="label" style="margin-bottom:8px">Tuning</div><div class="chips st-opt" data-k="down"><button data-v="1">½ step down (like the record)</button><button data-v="0">Standard</button></div></div>
+      </div>
+      <div class="stage"><div class="key" id="stKey"></div></div>
+      <div id="stRoll" class="roll st-roll"></div>
+      <div class="controls"><button class="btn sc-go" id="stGo">Start</button></div>
+    </div>
+    <div class="card st-lyr">
+      <div class="label" style="margin-bottom:8px">Lyrics</div>
+      <textarea id="stLyrics" spellcheck="false" placeholder="Paste the song's lyrics here. Each syllable fills the next slot on the paper."></textarea>
+      <div class="st-row">
+        <span class="st-count" id="stCount"></span>
+        <div><div class="label" style="margin-bottom:6px">Auto-split syllables</div><div class="chips st-opt" data-k="auto"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+        <div><div class="label" style="margin-bottom:6px">Hold shading</div><div class="chips st-opt" data-k="hold"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+        <button class="btn ghost" id="stClear">Clear hand edits</button>
+        <button class="btn ghost" id="stPrint">Print</button>
+      </div>
+      <div class="muted" style="font-size:13px">Words are split into syllables for you (si-lent, to-geth-er). If a word is sung shorter or longer, type it the way it's sung (ev'ry, sep'rate) or click any slot on the paper to fix one syllable. Lyrics stay on this device.</div>
+    </div>
+    <div class="card st-paper" id="stPaper"></div>
+    <p class="how muted" style="line-height:1.6;margin:0;max-width:70ch"><b>How to practise:</b> start slow with the metronome and only the strums: down on the numbers, up on the "and"s and "a"s where an arrow is. When the pattern is steady, sing or say the words in their slots. A syllable between two arrows comes between two strums. Loop one part until it feels easy, then speed up.</p>
+  </section>
+
   <!-- INTERVAL SONGS (read from interval-songs.md, the one list we edit) -->
   <section id="songs" hidden style="flex-direction:column;gap:22px">
     <div>
@@ -824,7 +919,7 @@ const all=TREE.flatMap(t=>t.skills.map(s=>({...s,lvl:t.lvl})));
 document.querySelector(".nav").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b) return;
   document.querySelectorAll(".nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
-  ["home","tree","tools","theory","songs","ivcheck","fretboard","reading"].forEach(id=>{const el=$(id); el.hidden=id!==b.dataset.tab; el.style.display=el.hidden?"":"flex";});
+  ["home","tree","tools","theory","songs","ivcheck","fretboard","reading","strum"].forEach(id=>{const el=$(id); el.hidden=id!==b.dataset.tab; el.style.display=el.hidden?"":"flex";});
   window.scrollTo(0,0);
 });
 
@@ -917,15 +1012,17 @@ $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory();
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
-<script src="ear-labels.js?v=32"></script>
-<script src="ear-roll.js?v=32"></script>
-<script src="ear-scales.js?v=32"></script>
-<script src="ear-intervals.js?v=32"></script>
-<script src="ear-chords.js?v=32"></script>
-<script src="ear-itrainer.js?v=32"></script>
-<script src="ear-sequences.js?v=32"></script>
-<script src="ear-modes.js?v=32"></script>
-<script src="fretboard.js?v=32"></script>
-<script src="reading.js?v=32"></script>
+<script src="ear-labels.js?v=33"></script>
+<script src="ear-roll.js?v=33"></script>
+<script src="ear-scales.js?v=33"></script>
+<script src="ear-intervals.js?v=33"></script>
+<script src="ear-chords.js?v=33"></script>
+<script src="ear-itrainer.js?v=33"></script>
+<script src="ear-sequences.js?v=33"></script>
+<script src="ear-modes.js?v=33"></script>
+<script src="fretboard.js?v=33"></script>
+<script src="reading.js?v=33"></script>
+<script src="strum-songs/every-rose.js?v=32"></script>
+<script src="strum.js?v=33"></script>
 </body>
 </html>
