@@ -1,0 +1,14 @@
+{
+  "name": "Strum & Sing",
+  "short_name": "Strum & Sing",
+  "description": "Pick a strumming pattern, paste lyrics, place the words, print the paper.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eceae6",
+  "theme_color": "#a8342b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

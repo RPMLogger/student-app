@@ -1,0 +1,149 @@
+/* Strum & Sing — chord shapes + strum sound (Karplus–Strong plucked strings).
+   Guitar.shape('G/F#')                     → frets low E → high e, null = not played
+   Guitar.strum(t, chord, kind, shift)      kind D / U / B / X ; shift = semitones (tuning + capo)
+   Guitar.click(t, accent)                  metronome */
+window.Guitar = (() => {
+  const TUNE = [40, 45, 50, 55, 59, 64];              // E2 A2 D3 G3 B3 E4
+  const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const OPEN_SRC = {
+    'A': 'x02220', 'Am': 'x02210', 'A7': 'x02020', 'Am7': 'x02010', 'Amaj7': 'x02120', 'Asus2': 'x02200',
+    'Asus4': 'x02230', 'A7sus4': 'x02030', 'Aadd9': 'x02420', 'A6': 'x02222', 'Am6': 'x02212',
+    'B7': 'x21202',
+    'C': 'x32010', 'C7': 'x32310', 'Cmaj7': 'x32000', 'Cadd9': 'x32033', 'Csus2': 'x30033', 'Csus4': 'x33010', 'C6': 'x32210',
+    'D': 'xx0232', 'Dm': 'xx0231', 'D7': 'xx0212', 'Dmaj7': 'xx0222', 'Dm7': 'xx0211', 'Dsus2': 'xx0230', 'Dsus4': 'xx0233', 'D6': 'xx0202',
+    'E': '022100', 'Em': '022000', 'E7': '020100', 'Em7': '022030', 'Emaj7': '021100', 'Esus4': '022200', 'E5': '022xxx',
+    'Eadd9': '024100', 'E7sus4': '020200',
+    'F': '133211', 'Fmaj7': 'xx3210',
+    'G': '320033', 'G7': '320001', 'Gmaj7': '320002', 'G6': '320000', 'Gsus4': '330013',
+    'G/F#': '2x0033', 'D/F#': '2x0232', 'C/G': '332010', 'Am/G': '3x2210', 'G/B': 'x20033', 'C/E': '032010', 'D/A': 'x00232',
+  };
+  const fr = s => [...s].map(c => c === 'x' ? null : +c);
+  const BARRE = {
+    E: { '': [0, 2, 2, 1, 0, 0], m: [0, 2, 2, 0, 0, 0], '7': [0, 2, 0, 1, 0, 0], m7: [0, 2, 0, 0, 0, 0],
+         maj7: [0, null, 1, 1, 0, null], sus4: [0, 2, 2, 2, 0, 0], '5': [0, 2, 2, null, null, null], '7sus4': [0, 2, 0, 2, 0, 0] },
+    A: { '': [null, 0, 2, 2, 2, 0], m: [null, 0, 2, 2, 1, 0], '7': [null, 0, 2, 0, 2, 0], m7: [null, 0, 2, 0, 1, 0],
+         maj7: [null, 0, 2, 1, 2, 0], sus2: [null, 0, 2, 2, 0, 0], sus4: [null, 0, 2, 2, 3, 0], '5': [null, 0, 2, 2, null, null],
+         dim: [null, 0, 1, 2, 1, null], aug: [null, 0, 3, 2, 2, null], add9: [null, 0, 2, 4, 2, 0], '6': [null, 0, 2, 2, 2, 2],
+         m6: [null, 0, 2, 2, 1, 2], '7sus4': [null, 0, 2, 0, 3, 0], m7b5: [null, 0, 1, 0, 1, null] },
+  };
+  const QMAP = { '': '', maj: '', M: '', m: 'm', min: 'm', mi: 'm', '-': 'm', '7': '7', m7: 'm7', min7: 'm7', '-7': 'm7',
+    maj7: 'maj7', M7: 'maj7', 'Δ': 'maj7', 'Δ7': 'maj7', ma7: 'maj7', sus: 'sus4', sus4: 'sus4', sus2: 'sus2', '2': 'sus2',
+    add9: 'add9', add2: 'add9', '6': '6', m6: 'm6', dim: 'dim', '°': 'dim', o: 'dim', dim7: 'dim', aug: 'aug', '+': 'aug',
+    '5': '5', '9': '7', m9: 'm7', maj9: 'maj7', '11': '7', '13': '7', '7sus4': '7sus4', '7sus': '7sus4', m7b5: 'm7b5',
+    'ø': 'm7b5', madd9: 'm', mmaj7: 'm' };
+  const normQ = q => (q in QMAP ? QMAP[q] : /^(m|min|-)(?!aj)/.test(q) ? 'm' : '');
+  const norm = n => String(n || '').replace(/♯/g, '#').replace(/♭/g, 'b').trim();
+  const RX = /^([A-G])([#b]?)([^/]*)(?:\/([A-G])([#b]?))?$/;
+  const pcOf = (l, acc) => (PC[l] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0) + 12) % 12;
+
+  const OPEN = {}, BY_PC = {};
+  Object.entries(OPEN_SRC).forEach(([k, v]) => {
+    OPEN[k] = fr(v);
+    const m = k.match(RX);
+    if (m && !m[4]) BY_PC[pcOf(m[1], m[2]) + '|' + normQ(m[3])] = OPEN[k];
+  });
+
+  function barre(root, q) {
+    const opts = [];
+    if (BARRE.E[q]) opts.push({ r: (root - 4 + 12) % 12, t: BARRE.E[q] });
+    if (BARRE.A[q]) opts.push({ r: (root - 9 + 12) % 12, t: BARRE.A[q] });
+    if (!opts.length) return barre(root, '');
+    opts.sort((a, b) => a.r - b.r);
+    const { r, t } = opts[0];
+    return t.map(v => v == null ? null : v + r);
+  }
+  function addBass(sh, b) {
+    const s = sh.slice();
+    const fE = (b - 4 + 12) % 12, fA = (b - 9 + 12) % 12, fD = (b - 2 + 12) % 12;
+    if (fE <= 3) s[0] = fE;
+    else if (fA <= 4) { s[0] = null; s[1] = fA; }
+    else if (fD <= 4) { s[0] = null; s[1] = null; s[2] = fD; }
+    else s[0] = fE;
+    return s;
+  }
+  const shapeCache = {};
+  function shape(name) {
+    const n = norm(name);
+    if (n in shapeCache) return shapeCache[n];
+    let res = null;
+    if (OPEN[n]) res = OPEN[n];
+    else {
+      const m = n.match(RX);
+      if (m) {
+        const root = pcOf(m[1], m[2]), q = normQ(m[3]);
+        res = BY_PC[root + '|' + q] || barre(root, q);
+        if (m[4]) res = addBass(res, pcOf(m[4], m[5]));
+      }
+    }
+    return (shapeCache[n] = res);
+  }
+
+  /* ---------- sound ---------- */
+  let ctx, master, ringing = [], noiseBuf;
+  const bufCache = {};
+  function audio() {
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = ctx.createDynamicsCompressor();
+      master = ctx.createGain(); master.gain.value = 0.9;
+      master.connect(comp).connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function pluck(midi) {
+    if (bufCache[midi]) return bufCache[midi];
+    const sr = ctx.sampleRate, f = 440 * Math.pow(2, (midi - 69) / 12);
+    const len = Math.floor(sr * 2.4), N = Math.max(2, Math.round(sr / f));
+    const buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    let prev = 0;
+    for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; d[i] = (r + prev) * 0.5; prev = r; }
+    const k = 0.5 * 0.9965;
+    for (let i = N; i < len; i++) d[i] = k * (d[i - N] + d[i - N - 1 < 0 ? 0 : i - N - 1]);
+    const fade = Math.floor(sr * 0.15);
+    for (let i = 0; i < fade; i++) d[len - 1 - i] *= i / fade;
+    return (bufCache[midi] = buf);
+  }
+  function damp(t) {
+    ringing.forEach(g => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.025); });
+    ringing = [];
+  }
+  function noise(t, vol, freq) {                       // chuck / muted brush
+    if (!noiseBuf) {
+      noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.08), ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 0.9;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    src.connect(bp).connect(g).connect(master); src.start(t); src.stop(t + 0.08);
+  }
+  function strum(t, chord, kind, shift, accent) {
+    audio();
+    const sh = chord ? shape(chord) : null;
+    if (kind === 'X' || !sh) { damp(t); noise(t, kind === 'X' ? 0.55 : 0.25, kind === 'X' ? 1700 : 2600); return; }
+    let strings = sh.map((f, s) => f == null ? null : { s, midi: TUNE[s] + f + (shift || 0) }).filter(Boolean);
+    let gap = 0.011, vol = 0.32;
+    if (kind === 'U') { strings = strings.filter(x => x.s >= 2).reverse(); vol = 0.22; gap = 0.009; }
+    else if (kind === 'B') { strings = strings.slice(0, 2); vol = 0.42; gap = 0.02; }
+    if (accent) vol *= 1.12;
+    damp(t);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = kind === 'U' ? 4200 : 3200;
+    lp.connect(master);
+    strings.forEach((x, i) => {
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = pluck(x.midi); g.gain.value = vol;
+      src.connect(g).connect(lp); src.start(t + i * gap); ringing.push(g);
+    });
+  }
+  function click(t, acc) {
+    audio();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = acc ? 1760 : 1180;
+    g.gain.setValueAtTime(acc ? 0.3 : 0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.06);
+  }
+  const now = () => (ctx ? ctx.currentTime : 0);
+  return { shape, audio, strum, click, damp, now };
+})();

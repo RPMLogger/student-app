@@ -3,16 +3,18 @@
 # local script URLs with the same number (?v=N), like rpm-logger.
 # Build N = the commit count after this commit. Open the app: if the number in
 # the top right ticked up, the push is live and the browser has fresh JS.
+# Also stamps strum-sing/index.html (the Strum & Sing app).
 # Install: cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 set -e
 ROOT="$(git rev-parse --show-toplevel)"
-F="$ROOT/index.html"
-[ -f "$F" ] || exit 0
 N=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) + 1 ))
-tmp="$F.tmp.$$"
-sed -E \
-  -e "s#(src=\"[A-Za-z0-9._-]+\.js)(\?v=[0-9]+)?\"#\1?v=${N}\"#g" \
-  -e "s#(id=\"buildNo\"[^>]*>)[0-9]+(<)#\1${N}\2#g" \
-  "$F" > "$tmp"
-mv "$tmp" "$F"
-git add "$F"
+for F in "$ROOT/index.html" "$ROOT/strum-sing/index.html"; do
+  [ -f "$F" ] || continue
+  tmp="$F.tmp.$$"
+  sed -E \
+    -e "s#(src=\"[A-Za-z0-9._-]+\.js)(\?v=[0-9]+)?\"#\1?v=${N}\"#g" \
+    -e "s#(id=\"buildNo\"[^>]*>)[0-9]+(<)#\1${N}\2#g" \
+    "$F" > "$tmp"
+  mv "$tmp" "$F"
+  git add "$F"
+done

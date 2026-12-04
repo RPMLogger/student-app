@@ -1,0 +1,741 @@
+/* Strum & Sing — build a strum + lyrics paper without sheet music.
+   Song is kept in this browser (localStorage) — lyrics never leave the computer unless you Export. */
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY = 'strumSing.v1', UIKEY = 'strumSing.ui';
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  const PRESETS = {
+    4: [
+      { n: 'Folk: ↓ ↓↑ ↑↓↑', p: ['D---D-U---U-D-U-'] },
+      { n: 'All downs (quarters)', p: ['D---D---D---D---'] },
+      { n: 'Downs in eighths', p: ['D-D-D-D-D-D-D-D-'] },
+      { n: 'Down-up eighths', p: ['D-U-D-U-D-U-D-U-'] },
+      { n: '↓ ↓↑ ↓↑ ↓↑', p: ['D---D-U-D-U-D-U-'] },
+      { n: 'Bass + strum', p: ['B---D---B---D---'] },
+      { n: 'Bass + strum ↓↑', p: ['B---D-U-B---D-U-'] },
+      { n: 'Backbeat chuck', p: ['D---X---D---X---'] },
+      { n: 'Pop chuck (16ths)', p: ['D-DUX-DUD-DUX-DU'] },
+      { n: '16th groove', p: ['D-DUD-DUD-DUD-DU'] },
+      { n: 'Ballad 16ths (bass)', p: ['B---D--U-UB-DUDU'] },
+      { n: 'Half-time ballad', p: ['D-------D---D-U-'] },
+      { n: 'Offbeat ups (reggae)', p: ['--U---U---U---U-'] },
+      { n: 'Folk, 2 bars', p: ['D---D-U---U-D-U-', 'D---D-U-D-U-D-U-'] },
+    ],
+    3: [
+      { n: 'Waltz: bass ↓ ↓', p: ['B---D---D---'] },
+      { n: 'Waltz: ↓ ↓↑ ↓↑', p: ['D---D-U-D-U-'] },
+      { n: 'All downs', p: ['D---D---D---'] },
+      { n: 'Down-up eighths', p: ['D-U-D-U-D-U-'] },
+      { n: 'Waltz: bass ↓↑ ↓↑', p: ['B---D-U-D-U-'] },
+    ],
+  };
+  const CYCLE = ['-', 'D', 'U', 'B', 'X'];
+  const GLYPH = { D: '↓', U: '↑', B: 'B', X: '×', '-': '' };
+
+  /* ---------- state ---------- */
+  const store = JSON.parse(localStorage.getItem(KEY) || 'null') || { songs: {}, order: [], cur: null };
+  const ui = Object.assign({ met: true, countIn: true, sound: true, loop: false, hold: true, autoSplit: true },
+    JSON.parse(localStorage.getItem(UIKEY) || '{}'));
+  ui.sel = null; ui.from = 'all';
+  let song;
+
+  function newSection(name, n) { return { id: uid(), name, nbars: n, chords: '', bars: [], lyrics: '', place: [] }; }
+  function newSong() {
+    return { id: uid(), title: 'New song', artist: '', tempo: 80, beats: 4, tune: 0, capo: 0,
+      pattern: PRESETS[4][0].p.slice(), sections: [newSection('Verse', 8), newSection('Chorus', 8)] };
+  }
+  function addSong(s) { store.songs[s.id] = s; store.order.push(s.id); store.cur = s.id; song = s; }
+  if (!store.cur || !store.songs[store.cur]) {
+    if (store.order.length) store.cur = store.order[0]; else addSong(newSong());
+  }
+  song = store.songs[store.cur];
+
+  let saveT = 0;
+  function save() { clearTimeout(saveT); saveT = setTimeout(() => localStorage.setItem(KEY, JSON.stringify(store)), 250); }
+  function saveUi() { const { sel, from, ...keep } = ui; localStorage.setItem(UIKEY, JSON.stringify(keep)); }
+
+  /* ---------- undo ---------- */
+  const undoS = [], redoS = [];
+  let lastKey = '', lastT = 0;
+  function snap(key) {
+    const now = Date.now();
+    if (key && key === lastKey && now - lastT < 1500) { lastT = now; return; }
+    undoS.push(JSON.stringify(song)); if (undoS.length > 200) undoS.shift();
+    redoS.length = 0; lastKey = key || ''; lastT = now;
+  }
+  function restore(json) {
+    const s = JSON.parse(json);
+    store.songs[s.id] = s; song = s; ui.sel = null; save(); renderAll();
+  }
+  function undo() { if (!undoS.length) return; redoS.push(JSON.stringify(song)); restore(undoS.pop()); lastKey = ''; }
+  function redo() { if (!redoS.length) return; undoS.push(JSON.stringify(song)); restore(redoS.pop()); lastKey = ''; }
+
+  /* ---------- song helpers ---------- */
+  const SPB = () => song.beats * 4;
+  function counts() { const c = []; for (let b = 1; b <= song.beats; b++) c.push(String(b), 'e', '&', 'a'); return c; }
+  function patternBar(i) { return song.pattern[i % song.pattern.length]; }
+  function ensureBars(sec) {
+    const spb = SPB();
+    sec.nbars = clamp(sec.nbars | 0 || 1, 1, 96);
+    for (let i = 0; i < sec.nbars; i++) if (!sec.bars[i] || sec.bars[i].length !== spb) sec.bars[i] = patternBar(i);
+    sec.bars.length = sec.nbars;
+  }
+  function chordCells(sec) {
+    let t = sec.chords.trim().replace(/^\|/, '').replace(/\|\s*$/, '');
+    return t === '' ? [] : t.split(/\||\n/);
+  }
+  function chordBars(sec) {
+    const cells = chordCells(sec), out = [];
+    for (let b = 0; b < sec.nbars; b++) {
+      const o = {}, tok = (cells[b] || '').trim().split(/\s+/).filter(Boolean), n = tok.length;
+      if (n === 1) { if (tok[0] !== '%' && tok[0] !== '.') o[0] = tok[0]; }
+      else if (n === 2) { if (tok[0] !== '.') o[0] = tok[0]; if (tok[1] !== '.') o[8] = tok[1]; }
+      else tok.forEach((c, k) => { if (k < song.beats && c !== '.' && c !== '%') o[k * 4] = c; });
+      out.push(o);
+    }
+    return out;
+  }
+  function timeline() {
+    const spb = SPB(), off = [], chordAt = [], strumAt = [];
+    let tot = 0, cur = null;
+    song.sections.forEach(sec => {
+      ensureBars(sec); off.push(tot);
+      const ch = chordBars(sec);
+      for (let b = 0; b < sec.nbars; b++) for (let x = 0; x < spb; x++) {
+        if (ch[b][x]) cur = ch[b][x];
+        chordAt.push(cur); strumAt.push(sec.bars[b][x] || '-');
+      }
+      tot += sec.nbars;
+    });
+    return { off, total: tot, chordAt, strumAt };
+  }
+  const shift = () => (+song.tune || 0) + (+song.capo || 0);
+
+  /* ---------- lyrics → syllables → places ---------- */
+  function rawLineIdx(sec) { const idx = []; sec.lyrics.split('\n').forEach((l, k) => { if (l.trim()) idx.push(k); }); return idx; }
+  const splitLines = t => t.split('\n').map(l => l.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  const linesOf = sec => splitLines(sec.lyrics);
+  function sylsOf(text) {          // [{t, off}] — off = position in the line with hyphens removed
+    const out = []; let plain = '';
+    text.split(' ').filter(Boolean).forEach((w, wi) => {
+      if (wi) plain += ' ';
+      const parts = w.split('-').filter(p => p !== '');
+      parts.forEach((p, k) => { out.push({ t: p + (k < parts.length - 1 ? '-' : ''), off: plain.length }); plain += p; });
+    });
+    return out;
+  }
+  const plainOf = t => t.replace(/-/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  function autoPos(i, L, S, n) {
+    const start = Math.floor(i * S / L / 4) * 4;
+    const end = i === L - 1 ? S : Math.floor((i + 1) * S / L / 4) * 4;
+    const span = Math.max(4, end - start), room = span >= 16 ? span - 4 : span;
+    const step = [4, 2, 1].find(s => n * s <= room) || 1;
+    return Array.from({ length: n }, (_, k) => Math.min(S - 1, start + k * step));
+  }
+  function placeSec(sec) {
+    const S = sec.nbars * SPB(), lines = linesOf(sec), L = lines.length, byLine = [], syl = [];
+    lines.forEach((text, i) => {
+      const sy = sylsOf(text), e = sec.place[i];
+      if (e && e.text === text && e.pos.length === sy.length) byLine.push({ text, sy, pos: e.pos, len: e.len, auto: false });
+      else { const pos = autoPos(i, L, S, sy.length); byLine.push({ text, sy, pos, len: pos.map(() => null), auto: true }); }
+    });
+    byLine.forEach((ln, i) => {
+      const nl = byLine.slice(i + 1).find(x => x.pos.length), n = ln.pos.length;
+      ln.sy.forEach((s, j) => {
+        const p = ln.pos[j];
+        const cap = j < n - 1 ? ln.pos[j + 1] : Math.min(nl && nl.pos[0] > p ? nl.pos[0] : S, S);
+        const eff = ln.len[j] != null ? Math.min(p + ln.len[j], cap) - p : (j < n - 1 ? cap : Math.min(cap, p + 8)) - p;
+        syl.push({ i, j, t: s.t, pos: p, eff: Math.max(1, eff), auto: ln.auto });
+      });
+    });
+    return { byLine, syl };
+  }
+  function materialize(sec, i) {           // turn a guessed line into a stored, hand-placed one
+    const ln = placeSec(sec).byLine[i];
+    const e = { text: ln.text, pos: ln.pos.slice(), len: ln.len.slice() };
+    while (sec.place.length <= i) sec.place.push(null);
+    sec.place[i] = e;
+    return e;
+  }
+  const wordsOf = t => t.split(' ').filter(Boolean).map(w => w.split('-').filter(p => p !== '').length);
+  function reconcile(e, text) {            // keep word places when hyphens or a typo change
+    if (e.text === text) return e;
+    const pos = [], len = [];
+    const done = () => { for (let j = 1; j < pos.length; j++) if (pos[j] <= pos[j - 1]) pos[j] = pos[j - 1] + 1; return { text, pos, len }; };
+    const ow = wordsOf(e.text), nw = wordsOf(text);
+    if (ow.length === nw.length) {         // same words: only the changed word moves its extra syllables
+      let a = 0;
+      ow.forEach((oc, w) => {
+        const m = nw[w];
+        for (let q = 0; q < m; q++) {
+          if (q < oc) { pos.push(e.pos[a + q]); len.push(m === oc ? e.len[a + q] : null); }
+          else { pos.push((pos.length ? pos[pos.length - 1] : 0) + 1); len.push(null); }
+        }
+        a += oc;
+      });
+      return done();
+    }
+    const oS = sylsOf(e.text), nS = sylsOf(text);
+    const sq = t => t.replace(/[-\s]/g, '').toLowerCase();
+    if (sq(e.text) === sq(text)) {         // words joined or split: follow the letters
+      const offs = S => { let o = 0; return S.map(s => { const r = o; o += s.t.replace(/-$/, '').length; return r; }); };
+      const oo = offs(oS), no = offs(nS); let prevK = -1;
+      no.forEach((off, j) => {
+        let k = 0; while (k + 1 < oo.length && oo[k + 1] <= off) k++;
+        if (k !== prevK) { pos.push(e.pos[k]); len.push(null); } else { pos.push(pos[j - 1] + 1); len.push(null); }
+        prevK = k;
+      });
+      return done();
+    }
+    if (oS.length === nS.length) return { text, pos: e.pos.slice(), len: e.len.slice() };
+    return null;
+  }
+  function normalizePlace(sec, oldText) {
+    const oldLines = splitLines(oldText), newLines = linesOf(sec), old = sec.place || [], used = new Set(), out = [];
+    newLines.forEach((text, i) => {
+      let k = oldLines[i] === text ? i : oldLines.findIndex((t, x) => !used.has(x) && plainOf(t) === plainOf(text));
+      if (k < 0 && oldLines.length === newLines.length && !used.has(i)) k = i;
+      if (k < 0 || used.has(k)) { out.push(null); return; }
+      used.add(k);
+      const e = old[k];
+      out.push(e && e.text === oldLines[k] ? reconcile(e, text) : null);
+    });
+    sec.place = out;
+  }
+
+  /* ---------- render: left side ---------- */
+  function renderSongList() {
+    $('songSel').innerHTML = store.order.filter(id => store.songs[id])
+      .map(id => `<option value="${id}"${id === song.id ? ' selected' : ''}>${esc(store.songs[id].title || 'Untitled')}</option>`).join('');
+  }
+  function renderFields() {
+    $('fTitle').value = song.title; $('fArtist').value = song.artist || '';
+    $('fBeats').value = song.beats; $('fTempo').value = song.tempo; $('fTune').value = song.tune; $('fCapo').value = song.capo;
+    $('bpm').value = song.tempo; $('bpmV').textContent = song.tempo;
+  }
+  function renderPattern() {
+    const spb = SPB(), list = PRESETS[song.beats];
+    const cur = JSON.stringify(song.pattern), hit = list.findIndex(p => JSON.stringify(p.p) === cur);
+    $('preset').innerHTML = (hit < 0 ? '<option value="-1">Custom</option>' : '') +
+      list.map((p, i) => `<option value="${i}"${i === hit ? ' selected' : ''}>${esc(p.n)}</option>`).join('');
+    $('twoBar').checked = song.pattern.length === 2;
+    const CT = counts();
+    let h = '';
+    song.pattern.forEach((bar, bi) => {
+      for (let x = 0; x < spb; x++) h += `<div class="${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${x % 4 === 0 ? ' b' : ''}">${CT[x]}</div>`;
+    });
+    song.pattern.forEach((bar, bi) => {
+      for (let x = 0; x < spb; x++) {
+        const end = x === spb - 1 && bi === song.pattern.length - 1 ? ' end' : '';
+        h += `<div class="c ${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${end}" data-b="${bi}" data-x="${x}">${GLYPH[bar[x]] || ''}</div>`;
+      }
+    });
+    const g = $('patGrid');
+    g.className = 'pg'; g.style.gridTemplateColumns = `repeat(${spb * song.pattern.length}, 1fr)`;
+    g.innerHTML = h;
+  }
+  function secInfo(sec) {
+    const L = linesOf(sec), n = L.reduce((a, l) => a + sylsOf(l).length, 0);
+    const cells = chordCells(sec).length;
+    return `${sec.nbars} bars · ${L.length} lines · ${n} syllables` + (cells && cells < sec.nbars ? ` · chords for ${cells} bars` : '');
+  }
+  function renderSections() {
+    $('secList').innerHTML = song.sections.map((sec, i) => `
+      <div class="sc" data-i="${i}">
+        <div class="top">
+          <input class="s-name" value="${esc(sec.name)}" title="Section name">
+          <label class="fld" style="flex-direction:row;align-items:center;gap:4px;margin:0">Bars <input type="number" class="s-bars" min="1" max="96" value="${sec.nbars}"></label>
+          <button class="ic" data-a="up" title="Move up">▲</button><button class="ic" data-a="down" title="Move down">▼</button>
+          <button class="ic" data-a="dup" title="Duplicate">⧉</button><button class="ic" data-a="del" title="Delete">✕</button>
+        </div>
+        <div class="fld">Chords<input class="s-chords" value="${esc(sec.chords)}" placeholder="G | C | G D | C" spellcheck="false"></div>
+        <div class="fld">Lyrics<textarea class="s-lyr" spellcheck="false" placeholder="Paste this part's lyrics — one sung line per line">${esc(sec.lyrics)}</textarea></div>
+        <div class="row" style="justify-content:space-between">
+          <span class="s-info">${secInfo(sec)}</span>
+        </div>
+        <div class="acts">
+          <button data-a="split" title="Split every word without a hyphen into syllables">Auto-split</button>
+          <button data-a="place" title="Forget hand placement for this part (back to the rough guess)">Reset word places</button>
+          <button data-a="pattern" title="Put the strumming pattern on every bar of this part">Apply pattern here</button>
+        </div>
+      </div>`).join('');
+  }
+  function renderFrom() {
+    $('from').innerHTML = `<option value="all">Whole song</option>` +
+      song.sections.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s.name)}</option>`).join('');
+    if (ui.from !== 'all' && +ui.from >= song.sections.length) ui.from = 'all';
+    $('from').value = ui.from;
+  }
+
+  /* ---------- render: the paper ---------- */
+  let nowMap = {}, nowEls = [];
+  function metaText() {
+    const bits = [song.artist, '♩ = ' + song.tempo, song.beats + '/4'];
+    if (+song.tune === -1) bits.push('tune down ½ step'); if (+song.tune === -2) bits.push('tune down 1 step');
+    if (+song.capo) bits.push('capo ' + song.capo);
+    return bits.filter(Boolean).map(esc).join(' · ');
+  }
+  function renderPaper() {
+    const spb = SPB(), CT = counts(), T = timeline();
+    let h = `<h1>${esc(song.title || 'Untitled')}</h1><div class="meta">${metaText()}</div>`;
+    if (!song.sections.length) h += `<div class="empty">Add a section on the left.</div>`;
+    song.sections.forEach((sec, si) => {
+      const ch = chordBars(sec), P = placeSec(sec), S = sec.nbars * spb, base = T.off[si] * spb;
+      const sylAt = {}, hold = new Uint8Array(S);
+      P.syl.forEach((s, q) => {
+        if (s.pos >= S) return;
+        const nx = P.syl[q + 1], gap = nx && nx.i === s.i ? nx.pos - s.pos : 9;
+        s.tight = (gap <= 1 && s.t.length > 3) || (gap <= 2 && s.t.length > 6);
+        (sylAt[s.pos] = sylAt[s.pos] || []).push(s);
+        for (let x = s.pos; x < Math.min(S, s.pos + s.eff); x++) hold[x] = 1;
+      });
+      for (let b0 = 0; b0 < sec.nbars; b0 += 2) {
+        const bars = b0 + 1 < sec.nbars ? [b0, b0 + 1] : [b0];
+        const pad = bars.length === 1 ? '<div class="pad"></div>'.repeat(spb) : '';
+        const cls = (k, x) => (x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : '') + (x === spb - 1 && k === bars.length - 1 ? ' end' : '');
+        let r = b0 === 0 ? `<div class="sec">${esc(sec.name)}</div>` : '';
+        r += `<div class="lab lab-ch">Chord</div>`;
+        bars.forEach((b, k) => {
+          let last = -9, lastUp = false;
+          for (let x = 0; x < spb; x++) {
+            let inner = '';
+            const c = ch[b][x];
+            if (c) { const up = x - last <= 3 && !lastUp; inner = `<span${up ? ' class="up"' : ''}>${esc(c)}</span>`; last = x; lastUp = up; }
+            r += `<div class="${cls(k, x)} r-ch">${inner}</div>`;
+          }
+        }); r += pad;
+        r += `<div class="lab">Count</div>`;
+        bars.forEach((b, k) => { for (let x = 0; x < spb; x++) r += `<div class="${cls(k, x)} r-ct${x % 4 ? '' : ' b1'}" data-g="${base + b * spb + x}">${CT[x]}</div>`; }); r += pad;
+        r += `<div class="lab">Strum</div>`;
+        bars.forEach((b, k) => {
+          for (let x = 0; x < spb; x++) {
+            const c = sec.bars[b][x];
+            r += `<div class="${cls(k, x)} r-st${c === 'B' ? ' bs' : ''}" data-s="${si}" data-b="${b}" data-x="${x}" data-g="${base + b * spb + x}">${GLYPH[c] || ''}</div>`;
+          }
+        }); r += pad;
+        r += `<div class="lab">Words</div>`;
+        bars.forEach((b, k) => {
+          for (let x = 0; x < spb; x++) {
+            const p = b * spb + x, list = sylAt[p];
+            const inner = list ? list.map(s => {
+              const sel = ui.sel && ui.sel.s === si && ui.sel.i === s.i && ui.sel.j === s.j;
+              const nx = tap && tap.list[tap.k] && tap.list[tap.k].s === si && tap.list[tap.k].i === s.i && tap.list[tap.k].j === s.j;
+              return `<span class="sy${s.auto ? ' auto' : ''}${s.tight ? ' tight' : ''}${sel ? ' sel' : ''}${nx ? ' next' : ''}" data-i="${s.i}" data-j="${s.j}">${esc(s.t)}</span>`;
+            }).join(' ') : '';
+            r += `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
+          }
+        }); r += pad;
+        h += `<div class="line" style="grid-template-columns:44px repeat(${2 * spb},minmax(0,1fr))">${r}</div>`;
+      }
+    });
+    h += `<div class="legend">↓ down · ↑ up · B bass / low strings · × chuck (muted) · shading = syllable held</div>`;
+    $('paper').innerHTML = h;
+    nowMap = {}; nowEls = [];
+    $('paper').querySelectorAll('[data-g]').forEach(e => (nowMap[e.dataset.g] = nowMap[e.dataset.g] || []).push(e));
+    document.querySelectorAll('.sc').forEach(c => c.classList.toggle('on', !!ui.sel && +c.dataset.i === ui.sel.s));
+  }
+  let rq = 0;
+  function paperSoon() { cancelAnimationFrame(rq); rq = requestAnimationFrame(renderPaper); }
+  function renderAll() {
+    song.sections.forEach(ensureBars);
+    renderSongList(); renderFields(); renderPattern(); renderSections(); renderFrom(); renderPaper();
+    document.body.classList.toggle('nohold', !ui.hold);
+  }
+  function refreshInfo(i) {
+    const c = document.querySelector(`.sc[data-i="${i}"] .s-info`); if (c) c.textContent = secInfo(song.sections[i]);
+  }
+
+  /* ---------- left side events ---------- */
+  function switchSong(id) { stop(); song = store.songs[id]; store.cur = id; undoS.length = redoS.length = 0; ui.sel = null; ui.from = 'all'; save(); renderAll(); }
+  $('songSel').addEventListener('change', e => switchSong(e.target.value));
+  $('bNew').addEventListener('click', () => { addSong(newSong()); switchSong(song.id); $('fTitle').select(); });
+  $('bDup').addEventListener('click', () => { const s = JSON.parse(JSON.stringify(song)); s.id = uid(); s.title += ' (copy)'; addSong(s); switchSong(s.id); });
+  $('bDel').addEventListener('click', () => {
+    if (!confirm(`Delete "${song.title}"? This can't be undone (Export first if you want a backup).`)) return;
+    delete store.songs[song.id]; store.order = store.order.filter(id => id !== song.id);
+    if (!store.order.length) addSong(newSong());
+    switchSong(store.order[0]);
+  });
+  $('bExport').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(song, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = (song.title || 'song').replace(/[^\w\- ]+/g, '') + '.strumsing.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  $('bImport').addEventListener('click', () => $('fImport').click());
+  $('fImport').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const s = JSON.parse(await f.text());
+      if (!s || !Array.isArray(s.sections) || !Array.isArray(s.pattern)) throw new Error('not a Strum & Sing song');
+      if (store.songs[s.id]) s.id = uid();
+      addSong(s); switchSong(s.id);
+    } catch (err) { alert('Could not import: ' + err.message); }
+  });
+
+  $('fTitle').addEventListener('input', e => { snap('title'); song.title = e.target.value; save(); renderSongList(); paperSoon(); });
+  $('fArtist').addEventListener('input', e => { snap('artist'); song.artist = e.target.value; save(); paperSoon(); });
+  $('fTempo').addEventListener('change', e => setTempo(+e.target.value));
+  $('fTune').addEventListener('change', e => { snap(); song.tune = +e.target.value; save(); paperSoon(); });
+  $('fCapo').innerHTML = Array.from({ length: 10 }, (_, i) => `<option value="${i}">${i ? i : 'none'}</option>`).join('');
+  $('fCapo').addEventListener('change', e => { snap(); song.capo = +e.target.value; save(); paperSoon(); });
+  $('fBeats').addEventListener('change', e => {
+    snap(); song.beats = +e.target.value; song.pattern = PRESETS[song.beats][0].p.slice();
+    song.sections.forEach(s => { s.bars = []; ensureBars(s); });
+    save(); renderPattern(); renderPaper();
+  });
+  function setTempo(v) {
+    v = clamp(v | 0 || 80, 40, 220); snap('tempo'); song.tempo = v; save();
+    $('fTempo').value = v; $('bpm').value = v; $('bpmV').textContent = v; paperSoon();
+  }
+
+  // pattern
+  $('preset').addEventListener('change', e => {
+    const i = +e.target.value; if (i < 0) return;
+    snap(); song.pattern = PRESETS[song.beats][i].p.slice(); save(); renderPattern();
+  });
+  $('twoBar').addEventListener('change', e => {
+    snap(); song.pattern = e.target.checked ? [song.pattern[0], song.pattern[0]] : [song.pattern[0]]; save(); renderPattern();
+  });
+  $('patGrid').addEventListener('click', e => {
+    const c = e.target.closest('.c'); if (!c) return;
+    const b = +c.dataset.b, x = +c.dataset.x, bar = song.pattern[b];
+    const nx = CYCLE[(CYCLE.indexOf(bar[x]) + 1) % CYCLE.length];
+    snap(); song.pattern[b] = bar.slice(0, x) + nx + bar.slice(x + 1); save(); renderPattern();
+    if (ui.sound && nx !== '-') Guitar.strum(Guitar.audio().currentTime + 0.02, firstChord(), nx, shift());
+  });
+  function firstChord() { const T = timeline(); return T.chordAt.find(Boolean) || 'G'; }
+  $('applyAll').addEventListener('click', () => {
+    snap(); song.sections.forEach(s => { s.bars = []; ensureBars(s); }); save(); renderPaper();
+  });
+  $('hear').addEventListener('click', () => {
+    const A = Guitar.audio(), spb = SPB(), sx = 60 / song.tempo / 4, ch = firstChord();
+    let t = A.currentTime + 0.1;
+    for (let rep = 0; rep < (song.pattern.length === 1 ? 2 : 1); rep++) song.pattern.forEach(bar => {
+      for (let x = 0; x < spb; x++) {
+        if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
+        if (bar[x] !== '-') Guitar.strum(t, ch, bar[x], shift(), x === 0);
+        t += sx;
+      }
+    });
+    setTimeout(() => Guitar.damp(Guitar.now()), (t - A.currentTime) * 1000 + 300);
+  });
+
+  // sections
+  $('autoSplit').checked = ui.autoSplit;
+  $('autoSplit').addEventListener('change', e => { ui.autoSplit = e.target.checked; saveUi(); });
+  $('addSec').addEventListener('click', () => { snap(); song.sections.push(newSection('Section ' + (song.sections.length + 1), 8)); afterStructure(); });
+  function afterStructure() { song.sections.forEach(ensureBars); save(); ui.sel = null; renderSections(); renderFrom(); renderPaper(); }
+  const secOf = el => { const c = el.closest('.sc'); return c ? +c.dataset.i : -1; };
+  $('secList').addEventListener('input', e => {
+    const i = secOf(e.target); if (i < 0) return;
+    const sec = song.sections[i], t = e.target;
+    if (t.classList.contains('s-name')) { snap('name' + i); sec.name = t.value; renderFrom(); }
+    else if (t.classList.contains('s-chords')) {
+      snap('ch' + i); sec.chords = t.value;
+      const n = chordCells(sec).length;
+      if (n > sec.nbars) { sec.nbars = n; t.closest('.sc').querySelector('.s-bars').value = n; }
+    }
+    else if (t.classList.contains('s-lyr')) { snap('lyr' + i); const old = sec.lyrics; sec.lyrics = t.value; normalizePlace(sec, old); }
+    else return;
+    ensureBars(sec); save(); refreshInfo(i); paperSoon();
+  });
+  $('secList').addEventListener('change', e => {
+    const i = secOf(e.target); if (i < 0 || !e.target.classList.contains('s-bars')) return;
+    snap(); const sec = song.sections[i]; sec.nbars = clamp(+e.target.value | 0, 1, 96); e.target.value = sec.nbars;
+    ensureBars(sec); save(); refreshInfo(i); renderPaper();
+  });
+  $('secList').addEventListener('paste', e => {
+    const t = e.target; if (!t.classList.contains('s-lyr') || !ui.autoSplit) return;
+    e.preventDefault();
+    const txt = Syl.hyphenate(e.clipboardData.getData('text/plain').replace(/\r/g, ''));
+    t.setRangeText(txt, t.selectionStart, t.selectionEnd, 'end');
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  $('secList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    const i = secOf(b), a = b.dataset.a, S = song.sections;
+    snap();
+    if (a === 'up' && i > 0) [S[i - 1], S[i]] = [S[i], S[i - 1]];
+    else if (a === 'down' && i < S.length - 1) [S[i + 1], S[i]] = [S[i], S[i + 1]];
+    else if (a === 'dup') { const c = JSON.parse(JSON.stringify(S[i])); c.id = uid(); S.splice(i + 1, 0, c); }
+    else if (a === 'del') { if (!confirm(`Delete section "${S[i].name}"? (⌘Z undoes)`)) { undoS.pop(); return; } S.splice(i, 1); }
+    else if (a === 'split') {
+      const sec = S[i], old = sec.lyrics; sec.lyrics = Syl.hyphenate(sec.lyrics); normalizePlace(sec, old);
+      b.closest('.sc').querySelector('.s-lyr').value = sec.lyrics; save(); refreshInfo(i); renderPaper(); return;
+    }
+    else if (a === 'place') { S[i].place = []; save(); renderPaper(); return; }
+    else if (a === 'pattern') { S[i].bars = []; ensureBars(S[i]); save(); renderPaper(); return; }
+    afterStructure();
+  });
+
+  // paste whole lyrics → sections
+  $('pasteAll').addEventListener('click', () => { $('pasteText').value = ''; $('dlgPaste').showModal(); $('pasteText').focus(); });
+  $('pasteCancel').addEventListener('click', () => $('dlgPaste').close());
+  $('pasteReplace').addEventListener('click', () => makeSections(true));
+  $('pasteAdd').addEventListener('click', () => makeSections(false));
+  const HEAD = /^\s*(?:\[([^\]]+)\]|((?:pre-?\s?chorus|chorus|verse|bridge|intro|outro|refrain|hook|tag|interlude|ending)\b[^:]*):?)\s*$/i;
+  function makeSections(replace) {
+    const txt = $('pasteText').value.replace(/\r/g, '');
+    const out = [], seen = {};
+    let cur = null, pendingName = null, n = 0;
+    const flush = () => { if (cur && cur.lines.length) out.push(cur); cur = null; };
+    const repeat = () => {          // a heading with no lines under it = repeat that part
+      const key = pendingName && pendingName.toLowerCase().replace(/\s*x\s*\d+$/, '');
+      if (key && seen[key]) out.push({ copyOf: seen[key] });
+    };
+    txt.split('\n').forEach(line => {
+      const m = line.match(HEAD);
+      if (m) { flush(); repeat(); pendingName = (m[1] || m[2]).trim(); return; }
+      if (!line.trim()) { flush(); return; }
+      if (!cur) {
+        cur = { name: pendingName || 'Section ' + (++n + (replace ? 0 : song.sections.length)), lines: [] };
+        seen[cur.name.toLowerCase()] = cur; pendingName = null;
+      }
+      cur.lines.push(line.trim());
+    });
+    flush(); repeat();
+    if (!out.length) { alert('No lyrics found.'); return; }
+    snap();
+    const made = [];
+    out.forEach(o => {
+      if (o.copyOf) { const c = JSON.parse(JSON.stringify(o.copyOf.made)); c.id = uid(); made.push(c); return; }
+      const sec = newSection(o.name, Math.max(2, o.lines.length * 2));
+      sec.lyrics = ui.autoSplit ? Syl.hyphenate(o.lines.join('\n')) : o.lines.join('\n');
+      o.made = sec; made.push(sec);
+    });
+    song.sections = replace ? made : song.sections.concat(made);
+    $('dlgPaste').close(); afterStructure();
+  }
+
+  /* ---------- paper events: strums + words ---------- */
+  $('paper').addEventListener('click', e => {
+    const st = e.target.closest('.r-st');
+    if (st) {
+      const sec = song.sections[+st.dataset.s], b = +st.dataset.b, x = +st.dataset.x, bar = sec.bars[b];
+      const nx = CYCLE[(CYCLE.indexOf(bar[x]) + 1) % CYCLE.length];
+      snap(); sec.bars[b] = bar.slice(0, x) + nx + bar.slice(x + 1); save(); renderPaper();
+      if (ui.sound && nx !== '-' && !playing) Guitar.strum(Guitar.audio().currentTime + 0.02, timeline().chordAt[+st.dataset.g], nx, shift());
+      return;
+    }
+    const sy = e.target.closest('.sy'), cell = e.target.closest('.r-w');
+    if (sy && cell) { ui.sel = { s: +cell.dataset.s, i: +sy.dataset.i, j: +sy.dataset.j }; renderPaper(); return; }
+    if (cell && ui.sel && +cell.dataset.s === ui.sel.s) { moveTo(+cell.dataset.p); return; }
+    if (ui.sel) { ui.sel = null; renderPaper(); }
+  });
+  $('paper').addEventListener('dblclick', e => {
+    const sy = e.target.closest('.sy'), cell = e.target.closest('.r-w'); if (!sy || !cell) return;
+    const si = +cell.dataset.s, i = +sy.dataset.i, j = +sy.dataset.j;
+    const inp = document.createElement('input');
+    inp.value = sy.textContent.replace(/-$/, '');
+    inp.title = 'Type a hyphen to split it into two syllables. Empty = remove.';
+    cell.appendChild(inp); inp.focus(); inp.select();
+    let done = false;
+    const finish = ok => { if (done) return; done = true; if (ok && inp.value !== sy.textContent.replace(/-$/, '')) editSyl(si, i, j, inp.value.trim()); else renderPaper(); };
+    inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
+    inp.addEventListener('blur', () => finish(true));
+  });
+  function editSyl(si, i, j, val) {
+    const sec = song.sections[si], raw = sec.lyrics.split('\n'), idx = rawLineIdx(sec);
+    const words = raw[idx[i]].trim().split(/\s+/);
+    let c = 0;
+    for (let w = 0; w < words.length; w++) {
+      const parts = words[w].split('-').filter(p => p !== '');
+      if (c + parts.length > j) { parts[j - c] = val; words[w] = parts.filter(p => p !== '').join('-'); break; }
+      c += parts.length;
+    }
+    snap();
+    const old = sec.lyrics;
+    raw[idx[i]] = words.filter(Boolean).join(' ');
+    sec.lyrics = raw.join('\n'); normalizePlace(sec, old);
+    const ta = document.querySelector(`.sc[data-i="${si}"] .s-lyr`); if (ta) ta.value = sec.lyrics;
+    save(); refreshInfo(si); renderPaper();
+  }
+  function selLine() {
+    if (!ui.sel) return null;
+    const sec = song.sections[ui.sel.s]; if (!sec) return null;
+    const P = placeSec(sec), ln = P.byLine[ui.sel.i];
+    if (!ln || ui.sel.j >= ln.pos.length) { ui.sel = null; return null; }
+    return { sec, P, ln, S: sec.nbars * SPB() };
+  }
+  function push(e, j, p, S) {              // put syllable j at p; neighbours in the line get pushed along
+    const n = e.pos.length;
+    e.pos[j] = clamp(p, j, S - n + j);
+    for (let k = j + 1; k < n; k++) if (e.pos[k] <= e.pos[k - 1]) e.pos[k] = e.pos[k - 1] + 1;
+    for (let k = j - 1; k >= 0; k--) if (e.pos[k] >= e.pos[k + 1]) e.pos[k] = e.pos[k + 1] - 1;
+  }
+  function moveTo(p) {
+    const L = selLine(); if (!L) return;
+    snap(); push(materialize(L.sec, ui.sel.i), ui.sel.j, p, L.S);
+    save(); renderPaper();
+  }
+  function nudge(d, mode) {
+    const L = selLine(); if (!L) return;
+    snap('nudge'); const e = materialize(L.sec, ui.sel.i), j = ui.sel.j, n = e.pos.length;
+    if (mode === 'len') {
+      const eff = placeSec(L.sec).syl.find(s => s.i === ui.sel.i && s.j === j).eff;
+      e.len[j] = Math.max(1, eff + d);
+    } else if (mode === 'ripple') {
+      const lo = (j > 0 ? e.pos[j - 1] + 1 : 0) - e.pos[j], hi = L.S - 1 - e.pos[n - 1];
+      const dd = clamp(d, lo, hi); for (let k = j; k < n; k++) e.pos[k] += dd;
+    } else push(e, j, e.pos[j] + d, L.S);
+    save(); renderPaper();
+  }
+  function selStep(d) {
+    const all = [];
+    song.sections.forEach((sec, s) => placeSec(sec).syl.forEach(x => all.push({ s, i: x.i, j: x.j })));
+    if (!all.length) return;
+    let k = ui.sel ? all.findIndex(x => x.s === ui.sel.s && x.i === ui.sel.i && x.j === ui.sel.j) : -1;
+    k = clamp(k + d, 0, all.length - 1); ui.sel = all[k]; renderPaper();
+    const el = $('paper').querySelector('.sy.sel'); if (el) el.scrollIntoView({ block: 'nearest' });
+  }
+
+  /* ---------- playing ---------- */
+  let playing = false, timer = 0, raf = 0, tap = null, P0 = null;
+  function playRange() {
+    const T = timeline();
+    if (ui.from === 'all') return [0, T.total];
+    const i = +ui.from; return [T.off[i], T.off[i] + song.sections[i].nbars];
+  }
+  function setNow(g) {
+    nowEls.forEach(e => e.classList.remove('now'));
+    nowEls = nowMap[g] || [];
+    nowEls.forEach(e => e.classList.add('now'));
+    const el = nowEls[0];
+    if (el) {
+      const r = el.getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect();
+      const top = m.top + $('transport').offsetHeight;
+      if (r.top < top + 20 || r.bottom > m.bottom - 40) {
+        const line = el.closest('.line');
+        document.querySelector('main').scrollBy({ top: line.getBoundingClientRect().top - top - 60, behavior: 'smooth' });
+      }
+    }
+  }
+  function stop() {
+    clearInterval(timer); cancelAnimationFrame(raf);
+    const wasTap = !!tap;
+    playing = false; tap = null;
+    Guitar.damp(Guitar.now());
+    $('play').textContent = '▶ Play'; $('play').classList.remove('on'); $('tap').classList.remove('on'); $('tapInfo').textContent = '';
+    nowEls.forEach(e => e.classList.remove('now')); nowEls = [];
+    if (wasTap) renderPaper();
+  }
+  function play(startBar, endBar, loop) {
+    stop();
+    const A = Guitar.audio(), T = timeline(), spb = SPB(), sx = 60 / song.tempo / 4;
+    const from = startBar * spb, len = (endBar - startBar) * spb;
+    if (len <= 0) return;
+    const t0 = A.currentTime + 0.2 + (ui.countIn ? spb * sx : 0);
+    if (ui.countIn) for (let k = 0; k < song.beats; k++) Guitar.click(t0 - spb * sx + k * 4 * sx, k === 0);
+    let k = 0;
+    playing = true; P0 = { t0, sx, from, len };
+    $('play').textContent = '■ Stop'; $('play').classList.add('on');
+    function sched() {
+      while (t0 + k * sx < A.currentTime + 0.12) {
+        if (!loop && k >= len) {
+          clearInterval(timer);
+          setTimeout(() => { if (playing) stop(); }, Math.max(0, (t0 + k * sx - A.currentTime) * 1000) + 500);
+          return;
+        }
+        const g = from + (k % len), t = t0 + k * sx, x = g % spb, c = T.strumAt[g];
+        if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
+        if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), x === 0);
+        k++;
+      }
+    }
+    timer = setInterval(sched, 25); sched();
+    let lastG = -1;
+    (function frame() {
+      if (!playing) return;
+      let el = (A.currentTime - t0) / sx;
+      if (el >= 0) {
+        if (loop) el %= len;
+        const g = from + Math.min(Math.floor(el), len - 1);
+        if (g !== lastG) { lastG = g; setNow(g); }
+      }
+      raf = requestAnimationFrame(frame);
+    })();
+  }
+  function togglePlay() {
+    if (playing) { stop(); return; }
+    const [a, b] = playRange(); play(a, b, ui.loop);
+  }
+  $('play').addEventListener('click', e => { e.currentTarget.blur(); togglePlay(); });
+  $('from').addEventListener('change', e => { ui.from = e.target.value; e.target.blur(); if (playing) togglePlay(); });
+  $('bpm').addEventListener('input', e => { $('bpmV').textContent = e.target.value; });
+  $('bpm').addEventListener('change', e => { setTempo(+e.target.value); e.target.blur(); if (playing && !tap) { stop(); togglePlay(); } });
+  [['oLoop', 'loop'], ['oMet', 'met'], ['oCount', 'countIn'], ['oSound', 'sound'], ['oHold', 'hold']].forEach(([id, k]) => {
+    $(id).checked = ui[k];
+    $(id).addEventListener('change', e => { ui[k] = e.target.checked; saveUi(); e.target.blur(); if (k === 'hold') document.body.classList.toggle('nohold', !ui.hold); });
+  });
+
+  /* ---------- tap the words in ---------- */
+  function startTap() {
+    if (tap) { stop(); return; }
+    const T = timeline(), spb = SPB(), [a, b] = playRange(), list = [];
+    song.sections.forEach((sec, s) => {
+      if (T.off[s] + sec.nbars <= a || T.off[s] >= b) return;
+      placeSec(sec).syl.forEach(x => list.push({ s, i: x.i, j: x.j, pos: x.pos }));
+    });
+    if (!list.length) { alert('No lyrics in this part yet — paste them on the left first.'); return; }
+    let k0 = 0, start = a;
+    if (ui.sel) {
+      const f = list.findIndex(x => x.s === ui.sel.s && x.i === ui.sel.i && x.j === ui.sel.j);
+      if (f >= 0) { k0 = f; start = Math.max(T.off[list[f].s], T.off[list[f].s] + Math.floor(list[f].pos / spb) - 1); }
+    }
+    snap();
+    play(start, b, false);
+    tap = { list, k: k0, T, spb };
+    $('tap').classList.add('on');
+    renderPaper(); tapInfo();
+  }
+  function tapInfo() {
+    const it = tap && tap.list[tap.k];
+    if (!it) { $('tapInfo').textContent = tap ? 'Done ✓' : ''; return; }
+    const sec = song.sections[it.s], ln = placeSec(sec).byLine[it.i];
+    $('tapInfo').textContent = 'Space on: ' + ln.sy.slice(it.j, it.j + 4).map(s => s.t).join(' ').replace(/- /g, '');
+  }
+  function onTap() {
+    const it0 = tap.list[tap.k]; if (!it0 || !P0) return;
+    const el = (Guitar.now() - P0.t0) / P0.sx;
+    if (el < -2) return;                                 // still counting in
+    const g = P0.from + Math.max(0, Math.round(el)), { T, spb } = tap;
+    let s = T.off.findIndex((o, x) => g >= o * spb && g < (o + song.sections[x].nbars) * spb);
+    if (s < 0) s = song.sections.length - 1;
+    let it = it0;
+    if (s > it.s) { const f = tap.list.findIndex((x, q) => q >= tap.k && x.s >= s); if (f < 0) return; tap.k = f; it = tap.list[f]; }
+    const sec = song.sections[it.s], S = sec.nbars * spb;
+    const pos = s < it.s ? 0 : clamp(g - T.off[it.s] * spb, 0, S - 1);
+    const e = materialize(sec, it.i), n = e.pos.length;
+    e.pos[it.j] = Math.max(pos, it.j > 0 ? e.pos[it.j - 1] + 1 : 0); e.len[it.j] = null;
+    for (let q = it.j + 1; q < n; q++) if (e.pos[q] <= e.pos[q - 1]) e.pos[q] = Math.min(S - 1, e.pos[q - 1] + 1);
+    tap.k++;
+    save(); renderPaper(); tapInfo();
+    if (P0) { const cur = Math.floor((Guitar.now() - P0.t0) / P0.sx); if (cur >= 0) setNow(P0.from + cur); }
+  }
+  $('tap').addEventListener('click', e => { e.currentTarget.blur(); startTap(); });
+
+  /* ---------- keys ---------- */
+  document.addEventListener('keydown', e => {
+    const t = e.target, typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'range';
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (typing) return;
+    if (tap && (e.code === 'Space' || e.key === 'j' || e.key === 'f')) { e.preventDefault(); if (!e.repeat) onTap(); return; }
+    if (e.code === 'Space') { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); togglePlay(); return; }
+    if (e.key === 'Escape') { if (playing) stop(); else if (ui.sel) { ui.sel = null; renderPaper(); } return; }
+    if (e.key === 'Tab' && ui.sel) { e.preventDefault(); selStep(e.shiftKey ? -1 : 1); return; }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ui.sel) {
+      e.preventDefault();
+      const d = e.key === 'ArrowLeft' ? -1 : 1;
+      nudge(d, e.shiftKey ? 'len' : e.altKey ? 'ripple' : 'one');
+    }
+  });
+  $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
+  $('print').addEventListener('click', () => { stop(); const s = ui.sel; ui.sel = null; renderPaper(); window.print(); ui.sel = s; renderPaper(); });
+
+  renderAll();
+  window.StrumSing = { get song() { return song; }, placeSec, timeline, store };   // for checking in the console
+})();
