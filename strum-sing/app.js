@@ -19,6 +19,7 @@
       { n: 'Backbeat chuck', p: ['D---X---D---X---'] },
       { n: 'Pop chuck (16ths)', p: ['D-DUX-DUD-DUX-DU'] },
       { n: '16th groove', p: ['D-DUD-DUD-DUD-DU'] },
+      { n: 'Wonderwall rhythm', p: ['D-DU-U-UD---D-DU'] },
       { n: 'Ballad 16ths (bass)', p: ['B---D--U-UB-DUDU'] },
       { n: 'Half-time ballad', p: ['D-------D---D-U-'] },
       { n: 'Offbeat ups (reggae)', p: ['--U---U---U---U-'] },
