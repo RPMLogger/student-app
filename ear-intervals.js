@@ -29,13 +29,13 @@ function load(){
   }
   return loading;
 }
-function play(m,t){
-  let src=m; while(!samples[src]&&src>S_LO) src--;              // nearest sample at or below, pitched up
+function play(m,t,vol,dur){                                    // vol (default 1) and dur (default 1.3 s) for softer, shorter backing chords
+  const v=vol==null?1:vol, d=dur==null?1.3:dur; let src=m; while(!samples[src]&&src>S_LO) src--;              // nearest sample at or below, pitched up
   const s=ctx.createBufferSource(), g=ctx.createGain();
   if(samples[src]){ s.buffer=samples[src]; s.playbackRate.value=Math.pow(2,(m-src)/12); }
   else{ const o=ctx.createOscillator(); o.frequency.value=440*Math.pow(2,(m-69)/12); o.connect(g); o.start(t); o.stop(t+1.4); g.gain.setValueAtTime(0.2,t); g.gain.setTargetAtTime(0,t+0.8,0.15); g.connect(out); return; }
-  g.gain.setValueAtTime(0.8,t); g.gain.setTargetAtTime(0,t+1.3,0.12);
-  s.connect(g).connect(out); s.start(t); s.stop(t+2);
+  g.gain.setValueAtTime(0.8*v,t); g.gain.setTargetAtTime(0,t+d,d<1.3?0.05:0.12);
+  s.connect(g).connect(out); s.start(t); s.stop(t+d+0.7);
 }
 window.RPMPiano={load,audio,play,ctx:()=>ctx};                 // shared with the Chords exercise
 async function playPair(a,b){ await load(); audio(); const t=ctx.currentTime+0.05; play(a,t); play(b,t+0.8); }

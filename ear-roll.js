@@ -7,7 +7,9 @@
                                     st = {bpm, sub, met, countIn} kept live; cfg.onChange(key) after a change.
    RPMRoll.create(el) → roll        roll.set(items, {sub, total, rests, marks})   items: {b (beats), m:[midi…],
                                     html, cls, g (group), silent, hidden}; roll.play(st,{onNote,onEnd});
-                                    roll.stop(); roll.reveal(k,html); roll.busy() */
+                                    roll.stop(); roll.reveal(k,html); roll.busy()
+                                    play cb: onStart(t0,ctx) at beat 0 · sounds:[{b, play(t,ctx)}] extra sounds on the same
+                                    timeline (a backing), so they follow the tempo slider */
 (function(){
 const PXN=64, BAR=4;                                            // px between notes; beats per bar
 const P=()=>window.RPMPiano;
@@ -55,7 +57,7 @@ function create(el){
     const gs=[...new Set(items.filter(x=>x.g!=null).map(x=>x.g))];
     gs.forEach((g,n)=>{ const its=items.filter(x=>x.g===g); const a=X(its[0].b)-PXN*.42, w=X(its[its.length-1].b)-X(its[0].b)+PXN*.84;
       h+=`<div class="roll-gb${n%2?" alt":""}" style="left:${a}px;width:${w}px"></div>`; });
-    (o.marks||[]).forEach(m=>h+=`<div class="roll-mark" style="left:${X(m.b)}px">${m.text}</div>`);
+    (o.marks||[]).forEach(m=>h+=`<div class="roll-mark${m.cls?" "+m.cls:""}" style="left:${X(m.b)}px">${m.text}</div>`);
     (o.rests||[]).forEach(b=>h+=`<div class="roll-r" style="left:${X(b)}px">–</div>`);
     h+=items.map((x,k)=>{ const p=x.m&&x.m.length?x.m.reduce((a,z)=>a+z,0)/x.m.length:null;
       return `<div class="roll-n ${x.cls||""}${x.hidden?" q":""}" data-k="${k}" style="left:${X(x.b)}px;top:${y(p)}px">${x.hidden?"?":x.html}</div>`; }).join("");
@@ -72,7 +74,7 @@ function create(el){
     cb=cb||{}; halt(); await P().load(); P().audio(); const c=P().ctx(), beat=()=>60/st.bpm;
     const tl=[]; if(st.countIn) for(let b=-BAR;b<0;b++) tl.push({b,click:true,acc:b===-BAR});
     for(let b=0;b<Math.ceil(total-1e-9);b++) tl.push({b,click:true,acc:b%BAR===0,metro:true});
-    items.forEach((x,k)=>tl.push({b:x.b,k})); tl.sort((a,z)=>a.b-z.b||(a.click?-1:1));
+    items.forEach((x,k)=>tl.push({b:x.b,k})); (cb.sounds||[]).forEach(x=>tl.push({b:x.b,fx:x.play})); tl.sort((a,z)=>a.b-z.b||(a.click?-1:1));
     let idx=0, next=c.currentTime+0.25; prev={t:next,b:tl.length?tl[0].b:0,k:-1}; busy=true;
     cb.onStart&&cb.onStart(next-(tl.length?tl[0].b:0)*beat(),c);   // audio time of beat 0 (to line up a backing track)
     timer=setInterval(sched,25); sched(); raf=requestAnimationFrame(draw);
@@ -81,6 +83,7 @@ function create(el){
         if(idx>=tl.length){ next+=(total-(tl.length?tl[tl.length-1].b:0))*beat(); events.push({t:next,end:true}); clearInterval(timer); return; }
         const x=tl[idx];
         if(x.click){ if(!x.metro||st.met) click(c,next,x.acc); }
+        else if(x.fx) x.fx(next,c);
         else{ const it=items[x.k]; if(!it.silent) (it.m||[]).forEach(m=>P().play(m,next)); events.push({t:next,k:x.k}); }
         if(idx+1<tl.length) next+=(tl[idx+1].b-x.b)*beat(); idx++;
       }

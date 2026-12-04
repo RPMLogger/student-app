@@ -389,6 +389,8 @@ main .muted{max-width:70ch}
 .md-pool summary{cursor:pointer;font-size:14px;color:var(--muted)}
 .md-pool summary b{color:var(--fg)}
 /* Sequences · Tab view: six strings, fret numbers on them, group bars above */
+.roll-mark.chord{color:var(--fg);font-size:12px;letter-spacing:0;transform:none;margin-left:4px}
+.roll.tab .roll-mark.chord{top:auto;bottom:6px}
 .roll-str,.roll-names{display:none}
 .roll.tab .roll-str{display:block;position:absolute;left:0;right:0;height:1px;background:#bdb5b2}
 .roll.tab .roll-names{display:block;position:absolute;left:0;top:0;bottom:0;width:26px;background:#fff;z-index:2;border-right:1px solid var(--line)}
@@ -480,9 +482,6 @@ main .muted{max-width:70ch}
 .rd-beat{position:absolute;top:236px;transform:translateX(-50%);font:700 12px var(--display);color:var(--muted)}
 .rd-rep{position:absolute;top:0;bottom:24px;width:2px;margin-left:-17px;background:color-mix(in oklab,var(--accent) 45%,transparent)}
 .rd-rep::before{content:"REPEAT";position:absolute;right:6px;top:216px;font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--accent);white-space:nowrap}
-.sq-trk-note{margin-top:8px;font-size:13px;color:var(--muted)}
-.sq-trk-note:empty{display:none}
-.tempo input:disabled{opacity:.45}
 .sq-all{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted);line-height:1.5}
 .sq-all .g{white-space:nowrap}
 .sq-all .g.on{color:var(--fg);font-weight:700}
@@ -499,7 +498,7 @@ main .muted{max-width:70ch}
     <div class="brand">
       <div class="dot" aria-hidden="true"></div>
       <div><div class="name">RED PICK MUSIC</div><div class="sub">GUITAR STUDIES</div></div>
-      <span class="hdr-build">Build <span id="buildNo">34</span></span>
+      <span class="hdr-build">Build <span id="buildNo">35</span></span>
     </div>
     <nav class="nav" role="tablist">
       <button role="tab" aria-selected="true" data-tab="home">Homework</button>
@@ -694,8 +693,7 @@ main .muted{max-width:70ch}
         <div><div class="label" style="margin-bottom:8px">Pattern</div><div class="chips" id="sqPat"></div></div>
         <div id="sqStrRow"><div class="label" style="margin-bottom:8px">String by string (two notes per string)</div><div class="chips" id="sqStr"></div></div>
         <div><div class="label" style="margin-bottom:8px">Rest between groups (in notes)</div><div class="chips" id="sqGap"></div></div>
-        <div id="sqTrkRow" hidden><div class="label" style="margin-bottom:8px">Backing track</div><div class="chips" id="sqTrk"></div>
-          <div class="sq-trk-note" id="sqTrkNote"></div></div>
+        <div id="sqBkRow"><div class="label" style="margin-bottom:8px">Backing chords (one per bar · follow the tempo, notes and key)</div><div class="chips" id="sqBk"></div></div>
         <div id="sqCtl"></div>
         <div class="stage"><div class="key" id="sqKey"></div></div>
         <div id="sqRoll"></div>
@@ -1017,17 +1015,17 @@ $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory();
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
-<script src="ear-labels.js?v=34"></script>
-<script src="ear-roll.js?v=34"></script>
-<script src="ear-scales.js?v=34"></script>
-<script src="ear-intervals.js?v=34"></script>
-<script src="ear-chords.js?v=34"></script>
-<script src="ear-itrainer.js?v=34"></script>
-<script src="ear-sequences.js?v=34"></script>
-<script src="ear-modes.js?v=34"></script>
-<script src="fretboard.js?v=34"></script>
-<script src="reading.js?v=34"></script>
+<script src="ear-labels.js?v=35"></script>
+<script src="ear-roll.js?v=35"></script>
+<script src="ear-scales.js?v=35"></script>
+<script src="ear-intervals.js?v=35"></script>
+<script src="ear-chords.js?v=35"></script>
+<script src="ear-itrainer.js?v=35"></script>
+<script src="ear-sequences.js?v=35"></script>
+<script src="ear-modes.js?v=35"></script>
+<script src="fretboard.js?v=35"></script>
+<script src="reading.js?v=35"></script>
 <script src="strum-songs/every-rose.js?v=32"></script>
-<script src="strum.js?v=34"></script>
+<script src="strum.js?v=35"></script>
 </body>
 </html>
