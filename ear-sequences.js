@@ -78,6 +78,11 @@ const $=id=>document.getElementById(id), LB=window.RPMLabels;
 let scale="major", pat=0, str="off", gap=0, groups=[], rt=null, root=0, fresh=false, lastRoot=-1;
 let view="notes", pos="open", keepScale="major";               // Tab view: guitar tab in one position, key fixed by it
 const tab=()=>view==="tab";
+/* backing tracks (Tab view): bpm + where bar 1 starts in the file (measured). Tempo locks to the track while it's on.
+   The exercise starts on bar 1, or bar 2 with count-in, so bar 1 plays under the count-in. */
+const TRACKS=[{id:"c145",n:"C · F · G rock pop · 80 bpm",url:"tracks/c-145-rock-pop.mp3",bpm:80,bar1:3.078,pos:"open"}];
+let trk="off", trkSrc=null, trkGain=null, loading=false; const trkBuf={};
+const curTrk=()=>tab()?TRACKS.find(t=>t.id===trk&&t.pos===pos):null;
 const pats=()=>SETS[SCALES[scale].set];
 const roll=RPMRoll.create($("sqRoll"));
 $("sqRoll").insertAdjacentHTML("afterbegin",                    // tab strings (shown only in Tab view)
@@ -99,7 +104,30 @@ function drawPickers(){
   $("sqStrRow").hidden=scale!=="minpent"||tab();
   $("sqStr").innerHTML=chipsHtml([["off","Off"],["1","From each string's 1st note"],["2","From each string's 2nd note"]],v=>v===str);
   $("sqGap").innerHTML=chipsHtml([["0","None"],["1","1"],["2","2"],["3","3"],["4","4"]],v=>+v===gap);
+  const tl=TRACKS.filter(t=>t.pos===pos), T=curTrk();
+  $("sqTrkRow").hidden=!tab()||!tl.length;
+  $("sqTrk").innerHTML=chipsHtml([["off","Off"],...tl.map(t=>[t.id,t.n])],v=>v===trk);
+  $("sqTrkNote").textContent=T?`Tempo is locked to the track (${T.bpm} bpm). With count-in on, the track's first bar plays under it.`:"";
+  lockTempo();
 }
+function lockTempo(){ const r=$("sqCtl").querySelector("input[type=range]"), T=curTrk(); if(!r) return;
+  if(T&&+r.value!==T.bpm){ r.value=T.bpm; r.dispatchEvent(new Event("input",{bubbles:true})); }
+  r.disabled=!!T; }
+async function loadTrack(T){
+  if(trkBuf[T.id]) return trkBuf[T.id];
+  await RPMPiano.load(); const c=RPMPiano.audio();
+  const b=await (await fetch(T.url)).arrayBuffer();
+  return trkBuf[T.id]=await new Promise((res,rej)=>c.decodeAudioData(b,res,rej));
+}
+function startTrack(T,t0,c){                                    // t0 = audio time of beat 0
+  const X=T.bar1+(st.countIn?4*60/T.bpm:0), now=c.currentTime, at=t0-X;
+  trkGain=c.createGain(); trkGain.gain.value=0.55; trkGain.connect(c.destination);
+  trkSrc=c.createBufferSource(); trkSrc.buffer=trkBuf[T.id]; trkSrc.connect(trkGain);
+  if(at>=now) trkSrc.start(at,0); else trkSrc.start(now,now-at);
+}
+function stopTrack(){ if(!trkSrc) return; const c=RPMPiano.ctx(), t=c.currentTime;
+  trkGain.gain.setValueAtTime(trkGain.gain.value,t); trkGain.gain.linearRampToValueAtTime(0,t+1.2);
+  trkSrc.stop(t+1.3); trkSrc=null; }
 const HOW_NOTES=$("sqHow").innerHTML,
   HOW_TAB=`<b>How to practise:</b> play each group as it reaches the line. The numbers are frets, the lines are strings (high e on top). It climbs one note at a time from the lowest note of the position until a group reaches its highest note, then turns and comes back down the same way. Slow the tempo down until every group is clean, then speed up.`;
 function opt(){ return scale==="minpent"&&str!=="off"?{step:2,a:str==="2"?1:0}:{}; }
@@ -130,14 +158,17 @@ function rest(){
   $("sqKey").innerHTML=tab()?`${SCALES[scale].n} in <b>${rt.name}</b> · ${POSITIONS[pos].n.toLowerCase()} · press <b>Start</b>`+n
     :`Press <b>Start</b> to begin`+(LB.has("let")?` · key of <b>${rt.name}</b>`:"")+n;
 }
-function stop(){ roll.stop(); $("sqGo").textContent="Start"; $("sqGo").classList.remove("stop"); fresh=true; rest(); }
+function stop(){ roll.stop(); stopTrack(); $("sqGo").textContent="Start"; $("sqGo").classList.remove("stop"); fresh=true; rest(); }
 async function start(){
-  const go=$("sqGo");
+  const go=$("sqGo"), T=curTrk();
+  if(T){ lockTempo(); if(!trkBuf[T.id]){ loading=true; go.textContent="Loading…";
+    try{ await loadTrack(T); }catch(e){ loading=false; go.textContent="Start"; $("sqTrkNote").textContent="The track didn't load. Check the connection and try again."; return; }
+    loading=false; } }
   if(!fresh) newRoot(); fresh=false; layout(); drawAll(-1);
   $("sqKey").innerHTML=`${SCALES[scale].n} in <b>${rt.name}</b>`+(tab()?` · ${POSITIONS[pos].n.toLowerCase()}`:"")+` · ${pats()[pat].name}`;
   go.textContent="Stop"; go.classList.add("stop");
-  roll.play(st,{onNote:(k,x)=>{ if(x.ni===0) drawAll(x.gi); },
-    onEnd:()=>{ go.textContent=tab()?"Start":"Next key"; go.classList.remove("stop"); drawAll(-1); }});
+  roll.play(st,{onStart:(t0,c)=>{ if(T) startTrack(T,t0,c); }, onNote:(k,x)=>{ if(x.ni===0) drawAll(x.gi); },
+    onEnd:()=>{ stopTrack(); go.textContent=tab()?"Start":"Next key"; go.classList.remove("stop"); drawAll(-1); }});
 }
 const pick=(el,f)=>el.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; f(b.dataset.v); drawPickers(); stop(); });
 pick($("sqView"),v=>{ if(v===view) return; view=v;
@@ -147,7 +178,10 @@ pick($("sqScale"),v=>{ if(v!==scale){ scale=v; pat=0; newRoot(); } });
 pick($("sqPat"),v=>{ pat=+v; });
 pick($("sqStr"),v=>{ str=v; });
 pick($("sqGap"),v=>{ gap=+v; });
-$("sqGo").addEventListener("click",()=>roll.busy()?stop():start());
+pick($("sqTrk"),v=>{ trk=v; });
+$("sqCtl").addEventListener("click",()=>setTimeout(lockTempo));   // the controls redraw on a click
+$("sqGo").addEventListener("click",()=>{ if(loading) return; roll.busy()?stop():start(); });
+document.addEventListener("click",e=>{ if(e.target.closest("[role=tab]")) stopTrack(); });   // leaving the tab stops the track too
 document.querySelectorAll("[data-back]").forEach(b=>b.addEventListener("click",()=>{ if(roll.busy()) stop(); }));
 document.querySelector('[data-ex="exSeq"]').addEventListener("click",()=>requestAnimationFrame(()=>{ if(!roll.busy()) rest(); }));  // sizes need it visible
 LB.mount($("sqLabels")); LB.onChange(()=>{ if(!roll.busy()) rest(); });
