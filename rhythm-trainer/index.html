@@ -27,6 +27,12 @@
   .modes { display:grid; grid-template-columns:1fr 1fr; border:1px solid #c9c7c2; border-radius:7px; overflow:hidden; margin-bottom:10px; }
   .modes button { border:0; border-radius:0; padding:8px 6px; font-weight:600; background:#fff; }
   .modes button.on { background:var(--accent); color:#fff; }
+  .modes.big button { padding:10px 6px; font-size:14px; }
+  .modes.big button.on { background:var(--ink); }
+  .strumSel { width:100%; margin:0 0 10px; padding:8px; font-size:14px; font-weight:600; }
+  .items[data-p="8"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .items[data-p="16"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .mr.bt i:nth-child(4n+1) { margin-left:1px; }
   .prog { font-size:13px; color:#555; margin:0 4px 4px; display:flex; justify-content:space-between; }
   .prog b { color:var(--ink); }
   .bar { height:6px; background:#e2e0db; border-radius:3px; overflow:hidden; margin:0 4px 14px; }
@@ -112,7 +118,12 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><b>Rhythm Trainer</b><span>sing and play, one beat at a time</span><span style="margin-left:auto">b<span id="buildNo">40</span></span></div>
+  <div class="brand"><b>Rhythm Trainer</b><span>sing and play</span><span style="margin-left:auto">b<span id="buildNo">41</span></span></div>
+  <div class="modes big" role="tablist">
+    <button id="kBeat" title="Every one-beat pair of strum and voice (255)">One beat</button>
+    <button id="kStrum" title="One strum stays the same; the voice works through it">Fixed strum</button>
+  </div>
+  <select id="strumSel" class="strumSel" aria-label="Strum"></select>
   <div class="modes" role="tablist">
     <button id="mTutor" title="Easy to hard; the next one opens when you tap Got it">Tutor</button>
     <button id="mFree" title="Every exercise open; pick any">Pick any</button>
@@ -159,6 +170,6 @@
   <div class="keys"><b>Space</b> play / stop · <b>Enter</b> got it · <b>← →</b> previous / next · Red = the strum hits the strings (low tok = down, high tik = up); faint arrows = the hand still moves but misses.</div>
 </main>
 
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>
