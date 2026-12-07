@@ -35,7 +35,7 @@
 
   /* ---------- saved state ---------- */
   const KEY = 'rhythmTrainer.v1';
-  let S = { mode: 'tutor', done: [], cur: EX[0].id, bpm: 70, chord: 'G', met: true, count: true, gtr: true, voice: true };
+  let S = { mode: 'tutor', done: [], cur: EX[0].id, bpm: 70, count: true, gtr: true, ghost: true, voice: true };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   let done = new Set(S.done);
@@ -112,8 +112,48 @@
 
   /* ---------- sound ---------- */
   let ctx, noiseBuf;
+  function audio() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  const now = () => (ctx ? ctx.currentTime : 0);
+  function noise() {
+    if (!noiseBuf) {
+      noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.06), ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return noiseBuf;
+  }
+  function burst(t, type, freq, q, vol, len) {      // filtered noise hit
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noise(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+    n.connect(f).connect(g).connect(ctx.destination); n.start(t); n.stop(t + len + 0.01);
+  }
+  function tone(t, type, f0, f1, vol, len) {        // short pitched knock
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + 0.01);
+  }
+  function stroke(t, up, accent) {                  // down = low woody tok, up = high light tik
+    audio();
+    const a = accent ? 1.25 : 1;
+    if (!up) { tone(t, 'sine', 520, 300, 0.55 * a, 0.09); burst(t, 'bandpass', 1300, 1.2, 0.22 * a, 0.04); }
+    else { tone(t, 'triangle', 1900, 1500, 0.28 * a, 0.045); burst(t, 'bandpass', 4200, 1.5, 0.14 * a, 0.025); }
+  }
+  function ghost(t) { audio(); burst(t, 'highpass', 6500, 0.7, 0.045, 0.018); }
+  function countClick(t, acc) {
+    audio();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = acc ? 1760 : 1180;
+    g.gain.setValueAtTime(acc ? 0.3 : 0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.06);
+  }
   function ta(t) {                                  // a short sung "ta" so the voice row can be heard
-    ctx = Guitar.audio();
+    audio();
     const o = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), g = ctx.createGain();
     o.type = 'sawtooth'; o.frequency.setValueAtTime(392, t); o.frequency.linearRampToValueAtTime(386, t + 0.15);
     f1.type = 'bandpass'; f1.frequency.value = 760; f1.Q.value = 3;
@@ -122,13 +162,7 @@
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
     o.connect(f1).connect(g); o.connect(f2).connect(g); g.connect(ctx.destination);
     o.start(t); o.stop(t + 0.2);
-    if (!noiseBuf) {
-      noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.02), ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    }
-    const n = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), ng = ctx.createGain();
-    n.buffer = noiseBuf; hp.type = 'highpass'; hp.frequency.value = 3500; ng.gain.value = 0.18;
-    n.connect(hp).connect(ng).connect(ctx.destination); n.start(t); n.stop(t + 0.02);
+    burst(t, 'highpass', 3500, 0.7, 0.18, 0.02);
   }
 
   /* ---------- transport: look-ahead scheduler ---------- */
@@ -136,18 +170,18 @@
   const spb = () => 60 / S.bpm / 4;                 // seconds per 16th
   function curPos() {
     if (!playing) return 0;
-    const now = Guitar.now();
-    if (now < t0) return -(t0 - now) / spb();       // count-in rolls the window in
-    while (queue.length > 1 && queue[1].t <= now) queue.shift();
+    const tNow = now();
+    if (tNow < t0) return -(t0 - tNow) / spb();       // count-in rolls the window in
+    while (queue.length > 1 && queue[1].t <= tNow) queue.shift();
     const q = queue[0];
-    return q ? q.s + Math.min(1, (now - q.t) / spb()) : 0;
+    return q ? q.s + Math.min(1, (tNow - q.t) / spb()) : 0;
   }
   function schedule() {
-    const now = Guitar.now();
-    while (nextT < now + 0.12) {
-      const e = cur(), s = mod(nextSlot, 4), beat = Math.floor(nextSlot / 4);
-      if (s === 0 && S.met) Guitar.click(nextT, mod(beat, 4) === 0);
-      if (S.gtr && e.g >> s & 1) Guitar.strum(nextT, S.chord, s % 2 ? 'U' : 'D', 0, s === 0);
+    const tNow = now();
+    while (nextT < tNow + 0.12) {
+      const e = cur(), s = mod(nextSlot, 4);
+      if (e.g >> s & 1) { if (S.gtr) stroke(nextT, s % 2 === 1, s === 0); }
+      else if (S.ghost) ghost(nextT);
       if (S.voice && e.v >> s & 1) ta(nextT);
       queue.push({ s: nextSlot, t: nextT });
       nextSlot++; nextT += spb();
@@ -155,17 +189,17 @@
   }
   function frame() { draw(curPos()); updCount(); raf = requestAnimationFrame(frame); }
   function updCount() {
-    const now = Guitar.now();
-    $('countin').textContent = playing && now < t0 ? 'Count-in ' + (4 - Math.floor((t0 - now) / (spb() * 4))) : '';
+    const tNow = now();
+    $('countin').textContent = playing && tNow < t0 ? 'Count-in ' + (4 - Math.floor((t0 - tNow) / (spb() * 4))) : '';
   }
   function start() {
-    ctx = Guitar.audio();
+    audio();
     playing = true; queue = []; nextSlot = 0;
-    const now = Guitar.now() + 0.08;
+    const st = now() + 0.08;
     if (S.count) {
-      for (let b = 0; b < 4; b++) Guitar.click(now + b * 4 * spb(), b === 0);
-      t0 = now + 16 * spb();
-    } else t0 = now;
+      for (let b = 0; b < 4; b++) countClick(st + b * 4 * spb(), b === 0);
+      t0 = st + 16 * spb();
+    } else t0 = st;
     nextT = t0;
     schedule();
     timer = setInterval(schedule, 25);
@@ -174,7 +208,6 @@
   }
   function stop() {
     playing = false; clearInterval(timer); cancelAnimationFrame(raf);
-    Guitar.damp(Guitar.now());
     $('play').textContent = '▶ Play'; $('play').classList.remove('on');
     $('countin').textContent = '';
     draw(0);
@@ -215,10 +248,9 @@
 
   /* ---------- controls ---------- */
   const bind = (id, key) => { $(id).checked = S[key]; $(id).onchange = () => { S[key] = $(id).checked; save(); }; };
-  bind('oMet', 'met'); bind('oCount', 'count'); bind('oGtr', 'gtr'); bind('oVoice', 'voice');
+  bind('oCount', 'count'); bind('oGtr', 'gtr'); bind('oGhost', 'ghost'); bind('oVoice', 'voice');
   $('bpm').value = S.bpm; $('bpmV').textContent = S.bpm;
   $('bpm').oninput = () => { S.bpm = +$('bpm').value; $('bpmV').textContent = S.bpm; save(); };
-  $('chord').value = S.chord; $('chord').onchange = () => { S.chord = $('chord').value; save(); };
   $('play').onclick = () => playing ? stop() : start();
   $('gotit').onclick = gotIt;
   $('prev').onclick = () => step(-1);

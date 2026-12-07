@@ -112,7 +112,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><b>Rhythm Trainer</b><span>sing and play, one beat at a time</span><span style="margin-left:auto">b<span id="buildNo">39</span></span></div>
+  <div class="brand"><b>Rhythm Trainer</b><span>sing and play, one beat at a time</span><span style="margin-left:auto">b<span id="buildNo">40</span></span></div>
   <div class="modes" role="tablist">
     <button id="mTutor" title="Easy to hard; the next one opens when you tap Got it">Tutor</button>
     <button id="mFree" title="Every exercise open; pick any">Pick any</button>
@@ -143,12 +143,11 @@
   <div class="transport">
     <button id="play">▶ Play</button>
     <label>Tempo <input type="range" id="bpm" min="40" max="160" step="1"> <b id="bpmV"></b></label>
-    <label>Chord <select id="chord"><option>G</option><option>C</option><option>D</option><option>Em</option><option>Am</option><option>E</option><option>A</option></select></label>
   </div>
   <div class="transport">
-    <label class="chk"><input type="checkbox" id="oMet"> Metronome</label>
     <label class="chk"><input type="checkbox" id="oCount"> Count-in</label>
-    <label class="chk"><input type="checkbox" id="oGtr"> Strum sound</label>
+    <label class="chk" title="Low tok = down, high tik = up"><input type="checkbox" id="oGtr"> Strum clicks</label>
+    <label class="chk" title="A faint tick on the strokes that miss, so the pulse never drops out"><input type="checkbox" id="oGhost"> Missed-stroke ticks</label>
     <label class="chk"><input type="checkbox" id="oVoice"> Voice guide (ta)</label>
   </div>
 
@@ -157,10 +156,9 @@
     <p id="gotHint">Tap when you can sing and play it clean for a few loops. The next one opens.</p>
   </div>
 
-  <div class="keys"><b>Space</b> play / stop · <b>Enter</b> got it · <b>← →</b> previous / next · Red = the strum hits the strings; faint arrows = the hand still moves but misses.</div>
+  <div class="keys"><b>Space</b> play / stop · <b>Enter</b> got it · <b>← →</b> previous / next · Red = the strum hits the strings (low tok = down, high tik = up); faint arrows = the hand still moves but misses.</div>
 </main>
 
-<script src="../strum-sing/guitar.js"></script>
-<script src="app.js?v=39"></script>
+<script src="app.js?v=40"></script>
 </body>
 </html>
