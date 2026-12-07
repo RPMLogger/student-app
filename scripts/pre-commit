@@ -3,12 +3,12 @@
 # local script URLs with the same number (?v=N), like rpm-logger.
 # Build N = the commit count after this commit. Open the app: if the number in
 # the top right ticked up, the push is live and the browser has fresh JS.
-# Also stamps strum-sing/index.html (the Strum & Sing app).
+# Also stamps strum-sing/index.html (Strum & Sing) and rhythm-trainer/index.html.
 # Install: cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 set -e
 ROOT="$(git rev-parse --show-toplevel)"
 N=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) + 1 ))
-for F in "$ROOT/index.html" "$ROOT/strum-sing/index.html"; do
+for F in "$ROOT/index.html" "$ROOT/strum-sing/index.html" "$ROOT/rhythm-trainer/index.html"; do
   [ -f "$F" ] || continue
   tmp="$F.tmp.$$"
   sed -E \
