@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rhythm Trainer · Strum &amp; Sing</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta name="theme-color" content="#a8342b">
+<style>
+  :root { --ink:#1c1c1c; --muted:#9b9b9b; --line:#d8d6d1; --six:#e6e4df; --beat:#9a9a9a;
+    --gtr:#b8322a; --accent:#1f7a72; --accent-soft:#d9ecea; --done:#1f7a72;
+    --a0:#f7e6e2; --a1:#efc0b6; --a2:#df8170; --a3:#b9402f; --a4:#5f1b13; }
+  * { box-sizing:border-box; min-width:0; }
+  html, body { height:100%; }
+  body { margin:0; display:grid; grid-template-columns:330px minmax(0,1fr); overflow:hidden;
+    font-family:Inter,-apple-system,Helvetica,Arial,sans-serif; color:var(--ink); background:#eceae6; }
+  button, input, select { font:inherit; color:inherit; }
+  button { font-size:13px; padding:6px 11px; border:1px solid #c9c7c2; border-radius:6px; background:#fff; cursor:pointer; }
+  button:hover:where(:not(:disabled)) { background:#f3f3f1; }
+  select { border:1px solid #c9c7c2; border-radius:5px; padding:5px 7px; font-size:13px; background:#fff; }
+
+  /* ---------- left: the list ---------- */
+  aside { overflow:auto; background:#f7f6f3; border-right:1px solid var(--line); padding:14px 12px 60px; }
+  .brand { display:flex; align-items:baseline; gap:10px; margin:2px 4px 12px; }
+  .brand b { font-size:19px; }
+  .brand span { font-size:11px; color:#888; }
+  .brand a.home { white-space:nowrap; flex:none; font-size:12px; color:#555; text-decoration:none; border:1px solid #c9c7c2; border-radius:5px; padding:3px 8px; background:#fff; align-self:center; }
+  .brand a.home:hover { background:#f3f3f1; }
+  .modes { display:grid; grid-template-columns:1fr 1fr; border:1px solid #c9c7c2; border-radius:7px; overflow:hidden; margin-bottom:10px; }
+  .modes button { border:0; border-radius:0; padding:8px 6px; font-weight:600; background:#fff; }
+  .modes button.on { background:var(--accent); color:#fff; }
+  .modes.big button { padding:10px 6px; font-size:14px; }
+  .modes.big button.on { background:var(--ink); }
+  .strumSel { width:100%; margin:0 0 10px; padding:8px; font-size:14px; font-weight:600; }
+  .items[data-p="8"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .items[data-p="16"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .mr.bt i:nth-child(4n+1) { margin-left:1px; }
+  .prog { font-size:13px; color:#555; margin:0 4px 4px; display:flex; justify-content:space-between; }
+  .prog b { color:var(--ink); }
+  .bar { height:6px; background:#e2e0db; border-radius:3px; overflow:hidden; margin:0 4px 14px; }
+  .bar i { display:block; height:100%; background:var(--done); }
+  .area { margin-bottom:14px; }
+  .ahd { display:flex; align-items:center; gap:8px; margin:0 4px 6px; font-size:13px; font-weight:700; }
+  .ahd .sw { width:14px; height:14px; border-radius:3px; flex:none; }
+  .ahd small { margin-left:auto; font-weight:500; color:#888; }
+  .items { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+  .it { padding:5px 5px 4px; border-radius:6px; display:grid; gap:3px; min-height:44px; text-align:left; position:relative; }
+  .it .no { font-size:11px; color:#888; line-height:1; }
+  .it.done { border-color:#9fcfca; background:#f1f8f7; }
+  .it.done .no::after { content:" ✓"; color:var(--done); font-weight:700; }
+  .it.cur { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink); }
+  .it:disabled { opacity:.35; cursor:not-allowed; }
+  .mr { display:grid; grid-template-columns:repeat(4,1fr); gap:2px; }
+  .mr i { height:7px; border-radius:2px; border:1px solid #dcd9d3; }
+  .mr.v i.on { background:var(--ink); border-color:var(--ink); }
+  .mr.g i.on { background:var(--gtr); border-color:var(--gtr); }
+  .reset { margin:8px 4px 0; font-size:12px; color:#777; }
+  .reset.sure { background:var(--gtr); border-color:var(--gtr); color:#fff; }
+
+  /* ---------- right: the exercise ---------- */
+  main { overflow:auto; padding:22px clamp(16px,3vw,40px) 60px; }
+  .head { display:flex; align-items:flex-end; gap:14px; flex-wrap:wrap; margin-bottom:14px; }
+  .head h1 { margin:0; font-size:clamp(24px,3vw,32px); line-height:1.1; letter-spacing:-.01em; }
+  .head .meta { color:#777; font-size:14px; }
+  .head .arrows { margin-left:auto; display:flex; gap:6px; }
+  .head .arrows button { min-width:44px; min-height:40px; font-size:16px; }
+
+  /* the rolling loop window */
+  .win { position:relative; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden;
+    box-shadow:0 1px 4px rgba(0,0,0,.06); user-select:none; }
+  .strip { display:grid; grid-template-rows:30px 76px 76px; will-change:transform; }
+  .strip > div { border-left:1px solid var(--six); display:flex; align-items:center; justify-content:center; }
+  .strip > .bt { border-left:2px solid var(--beat); }
+  .strip .ct { font:600 14px ui-monospace,Menlo,monospace; color:var(--muted); border-bottom:1px solid var(--six); }
+  .strip .ct.b1 { color:var(--ink); font-weight:800; font-size:16px; }
+  .strip .vo { border-bottom:1px solid var(--six); }
+  .strip .vo span { width:78%; height:62%; border-radius:8px; display:flex; align-items:center; justify-content:center;
+    font-weight:800; font-size:18px; }
+  .strip .vo.on span { background:var(--ink); color:#fff; }
+  .strip .gt span { font:800 26px/1 -apple-system,Helvetica,Arial,sans-serif; color:#d9d6d0; width:78%; height:62%;
+    border-radius:8px; display:flex; align-items:center; justify-content:center; border:1.5px dashed #e3e0da; }
+  .strip .gt.on span { background:var(--gtr); color:#fff; border:0; }
+  .strip .lit span { transform:scale(1.08); box-shadow:0 0 0 3px #f6d860; }
+  .strip .vo.lit:not(.on) span, .strip .gt.lit:not(.on) span { box-shadow:none; transform:none; }
+  .labs { position:absolute; left:0; top:30px; display:grid; grid-template-rows:76px 76px; z-index:2; pointer-events:none; }
+  .labs div { display:flex; align-items:center; padding:0 10px; font-size:12px; font-weight:700; color:#666;
+    background:linear-gradient(90deg,#fff 70%,rgba(255,255,255,0)); }
+  .ph { position:absolute; top:0; bottom:0; width:3px; margin-left:-1.5px; background:#f6c400; z-index:3; pointer-events:none; }
+  .countin { position:absolute; right:12px; top:4px; font-size:13px; font-weight:700; color:#7a5d00; z-index:4; }
+
+  .transport { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin:16px 0 8px; font-size:14px; color:#555; }
+  #play { font:700 16px Inter,Helvetica,sans-serif; padding:10px 20px; border:1px solid var(--accent); color:#fff;
+    background:var(--accent); border-radius:7px; min-width:110px; }
+  #play.on { background:var(--gtr); border-color:var(--gtr); }
+  #play:hover { filter:brightness(.95); }
+  #bpm { width:150px; accent-color:var(--accent); }
+  .chk { display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .chk input { width:16px; height:16px; accent-color:var(--accent); }
+  .gotit { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid var(--line); }
+  #gotit { font:800 17px Inter,Helvetica,sans-serif; padding:12px 26px; border-radius:8px; background:var(--ink); color:#fff; border:0; }
+  #gotit:hover { background:#333; }
+  #gotit.done { background:#fff; color:var(--done); border:1.5px solid var(--done); }
+  .gotit p { margin:0; font-size:14px; color:#666; max-width:52ch; }
+  .say { font-size:15px; color:#444; margin:12px 0 0; }
+  .say b { color:var(--ink); }
+  .keys { font-size:12px; color:#999; margin-top:22px; }
+  .keys b { color:#666; }
+
+  @media (max-width:760px) {
+    html, body { height:auto; }
+    body { display:flex; flex-direction:column-reverse; overflow:auto; }
+    aside { border-right:0; border-top:1px solid var(--line); }
+    main { overflow:visible; }
+    .items { grid-template-columns:repeat(6,minmax(0,1fr)); }
+    .strip { grid-template-rows:26px 62px 62px; }
+    .labs { top:26px; grid-template-rows:62px 62px; }
+  }
+  @media (max-width:420px) { .items { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Rhythm Trainer</b><span>sing and play</span><span style="margin-left:auto">b<span id="buildNo">43</span></span></div>
+  <div class="modes big" role="tablist">
+    <button id="kBeat" title="Every one-beat pair of strum and voice (255)">One beat</button>
+    <button id="kStrum" title="One strum stays the same; the voice works through it">Fixed strum</button>
+  </div>
+  <select id="strumSel" class="strumSel" aria-label="Strum"></select>
+  <div class="modes" role="tablist">
+    <button id="mTutor" title="Easy to hard; the next one opens when you tap Got it">Tutor</button>
+    <button id="mFree" title="Every exercise open; pick any">Pick any</button>
+  </div>
+  <div class="prog"><span>Done <b id="nDone">0</b> of <b id="nAll">255</b></span><span id="pct"></span></div>
+  <div class="bar"><i id="barFill" style="width:0"></i></div>
+  <div id="list"></div>
+  <button class="reset" id="reset">Reset progress</button>
+</aside>
+
+<main>
+  <div class="head">
+    <div>
+      <div class="meta" id="meta"></div>
+      <h1 id="title"></h1>
+    </div>
+    <div class="arrows"><button id="prev" title="Previous (←)">←</button><button id="next" title="Next (→)">→</button></div>
+  </div>
+
+  <div class="win" id="win">
+    <div class="strip" id="strip"></div>
+    <div class="labs"><div>Voice</div><div>Guitar</div></div>
+    <div class="ph" id="ph"></div>
+    <div class="countin" id="countin"></div>
+  </div>
+  <p class="say" id="say"></p>
+
+  <div class="transport">
+    <button id="play">▶ Play</button>
+    <label>Tempo <input type="range" id="bpm" min="40" max="160" step="1"> <b id="bpmV"></b></label>
+  </div>
+  <div class="transport">
+    <label class="chk"><input type="checkbox" id="oCount"> Count-in</label>
+    <label class="chk" title="Low tok = down, high tik = up"><input type="checkbox" id="oGtr"> Strum clicks</label>
+    <label class="chk" title="A faint tick on the strokes that miss, so the pulse never drops out"><input type="checkbox" id="oGhost"> Missed-stroke ticks</label>
+    <label class="chk"><input type="checkbox" id="oVoice"> Voice guide (ta)</label>
+  </div>
+
+  <div class="gotit">
+    <button id="gotit">Got it</button>
+    <p id="gotHint">Tap when you can sing and play it clean for a few loops. The next one opens.</p>
+  </div>
+
+  <div class="keys"><b>Space</b> play / stop · <b>Enter</b> got it · <b>← →</b> previous / next · Red = the strum hits the strings (low tok = down, high tik = up); faint arrows = the hand still moves but misses.</div>
+</main>
+
+<script src="app.js?v=43"></script>
+</body>
+</html>

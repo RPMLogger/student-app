@@ -12,206 +12,37 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Strum &amp; Sing">
 <style>
-  :root { --ink:#1c1c1c; --beat:#9a9a9a; --six:#e2e2e2; --muted:#9b9b9b; --chord:#b8322a;
-    --hold:#e7f1f0; --accent:#1f7a72; --accent-soft:#d9ecea; --line:#d8d6d1; }
+  :root { --ink:#1c1c1c; --line:#d8d6d1; --accent:#1f7a72; --red:#b8322a; }
   * { box-sizing:border-box; }
   html, body { height:100%; }
-  body { margin:0; display:grid; grid-template-columns:390px 1fr; overflow:hidden;
-    font-family:Inter,-apple-system,Helvetica,Arial,sans-serif; color:var(--ink); background:#eceae6; }
-  button, input, select, textarea { font:inherit; color:inherit; }
-  button { font-size:13px; padding:5px 10px; border:1px solid #c9c7c2; border-radius:5px; background:#fff; cursor:pointer; }
-  button:hover { background:#f3f3f1; }
-  button.main { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
-  button.main:hover { background:#196a63; }
-  input[type=text], input[type=number], input:not([type]), select, textarea {
-    border:1px solid #c9c7c2; border-radius:5px; padding:5px 7px; font-size:13px; background:#fff; }
-  input[type=number] { width:64px; }
-
-  /* ---------- left: song editor ---------- */
-  aside { overflow:auto; background:#f7f6f3; border-right:1px solid var(--line); padding:14px 14px 60px; }
-  .brand { display:flex; align-items:center; gap:10px; margin:2px 2px 14px; }
-  .brand b { font-size:19px; letter-spacing:.2px; }
-  .brand span { font-size:11px; color:#888; }
-  .box { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
-  .box h3 { margin:0 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:#666;
-    display:flex; align-items:center; gap:6px; }
-  .box h3 .sp { flex:1; }
-  .box h3 button { text-transform:none; letter-spacing:0; font-size:12px; padding:3px 8px; color:#333; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
-  .row:last-child { margin-bottom:0; }
-  .fld { display:flex; flex-direction:column; gap:3px; font-size:11px; color:#777; margin-bottom:8px; }
-  .fld input, .fld textarea { width:100%; }
-  .row .fld { margin-bottom:0; }
-  .grow { flex:1; }
-  #songSel { flex:1; min-width:0; }
-  .hint { font-size:11px; color:#999; line-height:1.4; }
-  /* pattern grid */
-  .pg { display:grid; gap:0; margin:4px 0 8px; }
-  .pg div { height:22px; display:flex; align-items:center; justify-content:center; font-size:10px; color:var(--muted);
-    font-family:ui-monospace,Menlo,monospace; border-left:1px solid var(--six); }
-  .pg .b { color:var(--ink); font-weight:700; }
-  .pg .c { height:30px; font:700 17px/1 -apple-system,Helvetica,Arial,sans-serif; color:var(--ink); cursor:pointer;
-    border-top:1px solid var(--six); border-bottom:1px solid var(--six); user-select:none; }
-  .pg .c:hover { background:var(--accent-soft); }
-  .pg .beat { border-left-color:var(--beat); }
-  .pg .bar { border-left:2px solid var(--ink); }
-  .pg .end { border-right:2px solid var(--ink); }
-  /* section cards */
-  .sc { border:1px solid var(--line); border-radius:7px; padding:9px; margin-bottom:9px; background:#fcfcfb; }
-  .sc.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
-  .sc .top { display:flex; gap:6px; align-items:center; margin-bottom:8px; }
-  .sc .s-name { flex:1; min-width:0; font-weight:600; }
-  .sc .ic { padding:3px 7px; font-size:12px; color:#555; }
-  .sc textarea { width:100%; height:92px; resize:vertical; line-height:1.45; }
-  .sc .s-info { font-size:11px; color:#888; }
-  .sc .acts { display:flex; gap:5px; flex-wrap:wrap; }
-  .sc .acts button { font-size:11.5px; padding:3px 7px; }
-  .chk { display:flex; align-items:center; gap:5px; font-size:12px; color:#555; cursor:pointer; }
-
-  /* ---------- right: player + paper ---------- */
-  main { overflow:auto; position:relative; }
-  #transport { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:9px 20px 8px; }
-  #transport .row { gap:10px 14px; font-size:13px; color:#555; margin-bottom:6px; }
-  #play { font:700 15px Inter,Helvetica,sans-serif; padding:7px 16px; border:1px solid var(--accent); color:#fff;
-    background:var(--accent); border-radius:6px; min-width:96px; }
-  #play.on { background:var(--chord); border-color:var(--chord); }
-  #tap.on { background:#f6d860; border-color:#d9b92e; font-weight:700; }
-  #bpm { width:130px; }
-  #tapInfo { font-size:13px; color:#7a5d00; font-weight:600; }
-  .keys { font-size:11px; color:#999; }
-  .keys b { color:#666; font-weight:600; }
-  #paper { background:#fff; width:calc(100% - 40px); max-width:1320px; margin:20px auto 60px; padding:28px 34px 40px;
-    box-shadow:0 1px 4px rgba(0,0,0,.08); }
-  #paper h1 { margin:0; font-size:24px; }
-  .meta { color:#777; font-size:13px; margin:4px 0 22px; }
-  .line { display:grid; margin-bottom:26px; break-inside:avoid; }
-  .line > div { height:24px; display:flex; align-items:center; padding-left:3px; position:relative; white-space:nowrap;
-    border-left:1px solid var(--six); }
-  .line > .pad { border-left:none; }
-  .line > .sec { grid-column:1 / -1; height:20px; border-left:none; font-size:12.5px; font-weight:700; padding-left:0; }
-  .line > .lab { border-left:none; color:var(--muted); font-size:11px; padding-left:0; }
-  .line > .lab-ch { height:30px; align-items:flex-end; padding-bottom:4px; }
-  .line > .beat { border-left:1px solid var(--beat); }
-  .line > .bar { border-left:2px solid var(--ink); }
-  .line > .end { border-right:2px solid var(--ink); }
-  .r-ch { font-weight:700; color:var(--chord); font-size:13px; height:30px !important; }
-  .r-ch span { position:absolute; left:3px; bottom:3px; z-index:1; }
-  .r-ch span.up { bottom:16px; }
-  .r-ct { font:11px ui-monospace,Menlo,monospace; color:var(--muted); }
-  .r-ct.b1 { color:var(--ink); font-weight:700; }
-  .r-st { font:700 20px/1 -apple-system,Helvetica,Arial,sans-serif; cursor:pointer; user-select:none; }
-  .r-st:hover { background:var(--accent-soft); }
-  .r-st.bs { font:700 14px ui-monospace,Menlo,monospace; }
-  .r-st.hit { color:var(--accent); }
-  .r-w { height:28px !important; font-size:13px; cursor:default; }
-  .r-w.hold { background:var(--hold); }
-  .r-w.sel-zone { cursor:crosshair; }
-  .r-w .sy { position:absolute; left:3px; z-index:1; padding:1px 2px; border-radius:3px; cursor:pointer; }
-  .r-w .sy.auto { color:#8d8d8d; }
-  .r-w .sy.tight { font-size:11px; letter-spacing:-.2px; }
-  .r-w .sy.sel { background:var(--accent); color:#fff; }
-  .r-w .sy.next { background:#f6d860; color:var(--ink); }
-  .r-w input { position:absolute; left:0; top:2px; z-index:3; width:90px; font-size:13px; padding:2px 4px;
-    border:1px solid var(--accent); border-radius:3px; }
-  .now { box-shadow:inset 0 0 0 100px rgba(184,50,42,.10); }
-  body.nohold .r-w.hold { background:none; }
-  .legend { font-size:11px; color:#888; margin-top:4px; }
-  .empty { color:#999; font-size:14px; padding:30px 0; }
-  dialog { border:1px solid var(--line); border-radius:10px; padding:18px; width:min(560px, 92vw); }
-  dialog textarea { width:100%; height:320px; line-height:1.45; }
-  dialog p { margin:0 0 10px; font-size:13px; color:#555; }
-
-  @page { size: letter landscape; margin: 0.35in 0.4in; }
-  @media print {
-    html, body { height:auto; }
-    body { display:block; overflow:visible; background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-    aside, #transport { display:none; }
-    main { overflow:visible; }
-    #paper { box-shadow:none; margin:0; padding:0; width:100%; max-width:none; }
-    .meta { margin-bottom:14px; }
-    .line { margin-bottom:16px; }
-    .r-w .sy.auto { color:var(--ink); }
-    .r-w .sy.sel, .r-w .sy.next { background:none; color:var(--ink); }
-    .now { box-shadow:none; }
-    .r-st:hover { background:none; }
-  }
+  body { margin:0; font-family:Inter,-apple-system,Helvetica,Arial,sans-serif; color:var(--ink); background:#eceae6;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; padding:40px 24px; }
+  .brand { display:flex; align-items:baseline; gap:10px; margin-bottom:28px; width:min(760px,100%); }
+  .brand b { font-size:24px; letter-spacing:.2px; }
+  .brand span { font-size:12px; color:#888; }
+  .tiles { display:grid; grid-template-columns:1fr 1fr; gap:20px; width:min(760px,100%); }
+  a.tile { display:flex; flex-direction:column; gap:10px; padding:30px 28px 26px; background:#fff; border:1px solid var(--line);
+    border-radius:12px; color:inherit; text-decoration:none; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+  a.tile:hover { border-color:var(--accent); box-shadow:0 2px 10px rgba(31,122,114,.14); }
+  .ic { font-size:34px; line-height:1; color:var(--red); font-weight:700; letter-spacing:2px; }
+  .tile h2 { margin:0; font-size:20px; }
+  .tile p { margin:0; font-size:13px; color:#666; line-height:1.45; }
+  @media (max-width:560px) { .tiles { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
-<aside>
-  <div class="brand"><b>Strum &amp; Sing</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">42</span></span></div>
-
-  <div class="box">
-    <div class="row"><select id="songSel"></select></div>
-    <div class="row">
-      <button id="bNew">New</button><button id="bDup">Duplicate</button><button id="bDel">Delete</button>
-      <button id="bExport" title="Save this song to a file (backup)">Export</button><button id="bImport">Import</button>
-      <input type="file" id="fImport" accept=".json,application/json" hidden>
-    </div>
+  <div class="brand"><b>Strum &amp; Sing</b><span>pick one</span><span style="margin-left:auto">b<span id="buildNo">43</span></span></div>
+  <div class="tiles">
+    <a class="tile" href="songs/">
+      <div class="ic">↓↑</div>
+      <h2>Songs</h2>
+      <p>Pick a strumming pattern, paste the lyrics, place the words, print the paper.</p>
+    </a>
+    <a class="tile" href="rhythm/">
+      <div class="ic">ta ↓</div>
+      <h2>Rhythm Trainer</h2>
+      <p>Sing and play: voice on top, strum below, one gap at a time.</p>
+    </a>
   </div>
-
-  <div class="box">
-    <h3>Song</h3>
-    <div class="fld">Title<input id="fTitle"></div>
-    <div class="fld">Artist<input id="fArtist"></div>
-    <div class="row">
-      <label class="fld">Time<select id="fBeats"><option value="4">4/4</option><option value="3">3/4</option></select></label>
-      <label class="fld">Tempo<input id="fTempo" type="number" min="40" max="220"></label>
-      <label class="fld">Tuning<select id="fTune"><option value="0">Standard</option><option value="-1">½ step down</option><option value="-2">1 step down</option></select></label>
-      <label class="fld">Capo<select id="fCapo"></select></label>
-    </div>
-  </div>
-
-  <div class="box">
-    <h3>Strumming pattern</h3>
-    <div class="row"><select id="preset" class="grow"></select><label class="chk"><input type="checkbox" id="twoBar"> 2 bars</label></div>
-    <div id="patGrid"></div>
-    <div class="hint" style="margin-bottom:8px">Click a slot to change it: ↓ → ↑ → B (bass) → × (chuck) → empty.</div>
-    <div class="row"><button id="applyAll" class="main">Apply to whole song</button><button id="hear">▶ Hear it</button></div>
-  </div>
-
-  <div class="box">
-    <h3>Sections <span class="sp"></span><button id="pasteAll" title="Paste the whole lyrics: each verse/chorus becomes a section">Paste whole lyrics</button><button id="addSec">+ Section</button></h3>
-    <div class="row"><label class="chk"><input type="checkbox" id="autoSplit"> Auto-split syllables when pasting</label></div>
-    <div id="secList"></div>
-    <div class="hint">Chords: one bar between <b>|</b> — <code>G | C | G D | C</code>. Two chords in a bar = half each. One per beat: <code>G . . D</code>. Empty bar = same chord.<br>
-      Lyrics: one sung line per line. Hyphens split syllables: <code>to-geth-er</code>. Fix them right here.</div>
-  </div>
-</aside>
-
-<main>
-  <div id="transport">
-    <div class="row">
-      <button id="play">▶ Play</button>
-      <label>From <select id="from"></select></label>
-      <label class="chk"><input type="checkbox" id="oLoop"> Loop</label>
-      <label>Tempo <input type="range" id="bpm" min="40" max="200" step="1"> <b id="bpmV"></b></label>
-      <label class="chk"><input type="checkbox" id="oMet"> Metronome</label>
-      <label class="chk"><input type="checkbox" id="oCount"> Count-in</label>
-      <label class="chk"><input type="checkbox" id="oSound"> Strum sound</label>
-      <label class="chk"><input type="checkbox" id="oHold"> Hold shading</label>
-      <button id="tap" title="Plays the part; press Space on every syllable as it's sung">🎤 Tap words</button>
-      <span id="tapInfo"></span>
-      <span class="grow"></span>
-      <button id="undo" title="Undo (⌘Z)">↶</button><button id="redo" title="Redo (⇧⌘Z)">↷</button>
-      <button id="print">Print / PDF</button>
-    </div>
-    <div class="keys"><b>Words:</b> click to select · click an empty word slot to move it there · <b>← →</b> move (pushes neighbours) · <b>⌥ ← →</b> move it and the rest of the line · <b>⇧ ← →</b> hold shorter/longer · <b>Tab</b> next · double-click to edit · grey = rough guess, not placed yet &nbsp; <b>Strums:</b> click to change &nbsp; <b>Space</b> play/stop</div>
-  </div>
-  <div id="paper"></div>
-</main>
-
-<dialog id="dlgPaste">
-  <p>Paste the whole lyrics. A blank line starts a new section. A heading line like <code>[Chorus]</code> or <code>Chorus:</code> names the section; a heading with no lines under it repeats the last section with that name.</p>
-  <textarea id="pasteText" spellcheck="false"></textarea>
-  <div class="row" style="margin-top:10px">
-    <button id="pasteReplace" class="main">Replace sections</button><button id="pasteAdd">Add at the end</button>
-    <span class="grow"></span><button id="pasteCancel">Cancel</button>
-  </div>
-</dialog>
-
-<script src="syllables.js?v=42"></script>
-<script src="guitar.js?v=42"></script>
-<script src="app.js?v=42"></script>
 </body>
 </html>
