@@ -84,6 +84,8 @@
   .keys b { color:#666; font-weight:600; }
   #paper { background:#fff; width:calc(100% - 40px); max-width:1320px; margin:20px auto 60px; padding:28px 34px 40px;
     box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  #paper { user-select:none; -webkit-user-select:none; }              /* dragging a loop must not select text */
+  #paper input { user-select:text; -webkit-user-select:text; }
   #paper h1 { margin:0; font-size:24px; }
   .meta { color:#777; font-size:13px; margin:4px 0 22px; }
   .line { display:grid; margin-bottom:26px; break-inside:avoid; }
@@ -101,7 +103,7 @@
   .r-ch span.up { bottom:16px; }
   .r-ct { font:11px ui-monospace,Menlo,monospace; color:var(--muted); }
   .r-ct.b1 { color:var(--ink); font-weight:700; }
-  .r-ct { cursor:pointer; }
+  .r-ct { cursor:pointer; user-select:none; -webkit-user-select:none; }
   .r-ct:hover { background:var(--accent-soft); }
   .lsel { background-image:linear-gradient(rgba(31,122,114,.15),rgba(31,122,114,.15)); }
   .lstart::after { content:''; position:absolute; left:-2px; top:0; bottom:0; width:3px; background:var(--accent); pointer-events:none; }
@@ -157,7 +159,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">48</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">49</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -217,7 +219,7 @@
       <button id="undo" title="Undo (⌘Z)">↶</button><button id="redo" title="Redo (⇧⌘Z)">↷</button>
       <button id="print">Print / PDF</button>
     </div>
-    <div class="keys"><b>Words:</b> click to select · click an empty word slot to move it there · <b>← →</b> move (pushes neighbours) · <b>⌥ ← →</b> move it and the rest of the line · <b>⇧ ← →</b> hold shorter/longer · <b>Tab</b> next · double-click to edit · grey = rough guess, not placed yet · <b>• dot</b> = sung note: lyrics fill the dots in order · <b>⌥-click</b> a word slot = add/remove a dot &nbsp; <b>Strums:</b> click to change · <b>⇧-click</b> = accent on/off &nbsp; <b>Space</b> play/stop &nbsp; <b>Count row:</b> click a beat = play from there · <b>⇧-click</b> another beat = loop that stretch · <b>Esc</b> clears</div>
+    <div class="keys"><b>Words:</b> click to select · click an empty word slot to move it there · <b>← →</b> move (pushes neighbours) · <b>⌥ ← →</b> move it and the rest of the line · <b>⇧ ← →</b> hold shorter/longer · <b>Tab</b> next · double-click to edit · grey = rough guess, not placed yet · <b>• dot</b> = sung note: lyrics fill the dots in order · <b>⌥-click</b> a word slot = add/remove a dot &nbsp; <b>Strums:</b> click to change · <b>⇧-click</b> = accent on/off &nbsp; <b>Space</b> play/stop &nbsp; <b>Count row:</b> click a beat = play from there · <b>press and drag</b> (or <b>⇧-click</b> another beat) = loop that stretch · <b>Esc</b> clears</div>
   </div>
   <div id="paper"></div>
 </main>
@@ -231,8 +233,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=48"></script>
-<script src="guitar.js?v=48"></script>
-<script src="app.js?v=48"></script>
+<script src="syllables.js?v=49"></script>
+<script src="guitar.js?v=49"></script>
+<script src="app.js?v=49"></script>
 </body>
 </html>

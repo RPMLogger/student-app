@@ -740,11 +740,31 @@
     ui.accFrom = null; accPaint();
   });
   function setMark(m) { ui.mark = m; markPaint(); if (playing && !tap) { stop(); togglePlay(); } }
-  $('paper').addEventListener('click', e => {
-    const ct = e.target.closest('.r-ct'); if (!ct) return;
-    const beat = Math.floor(+ct.dataset.g / 4);
-    if (e.shiftKey && ui.mark) setMark({ a: Math.min(ui.mark.anchor, beat), b: Math.max(ui.mark.anchor, beat), anchor: ui.mark.anchor });
-    else setMark({ a: beat, b: null, anchor: beat });
+  // Count row: click = play from here · press and drag (or ⇧-click) = loop that stretch
+  let ctDrag = null;
+  const ctBeat = el => Math.floor(+el.dataset.g / 4);
+  $('paper').addEventListener('mousedown', e => {
+    const ct = e.target.closest('.r-ct'); if (!ct || e.button !== 0) return;
+    e.preventDefault();                                 // no browser text selection while marking
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // so Space plays, not types
+    const beat = ctBeat(ct);
+    if (e.shiftKey && ui.mark) { setMark({ a: Math.min(ui.mark.anchor, beat), b: Math.max(ui.mark.anchor, beat), anchor: ui.mark.anchor }); return; }
+    ctDrag = { anchor: beat, moved: false };
+    setMark({ a: beat, b: null, anchor: beat });
+  });
+  document.addEventListener('mousemove', e => {
+    if (!ctDrag) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY), ct = el && el.closest('.r-ct'); if (!ct) return;
+    const beat = ctBeat(ct), A = ctDrag.anchor;
+    if (beat === A && !ctDrag.moved) return;
+    ctDrag.moved = true;
+    const a = Math.min(A, beat), b = Math.max(A, beat);
+    if (!ui.mark || ui.mark.a !== a || ui.mark.b !== b) { ui.mark = { a, b, anchor: A }; markPaint(); }
+  });
+  document.addEventListener('mouseup', () => {
+    if (!ctDrag) return;
+    const moved = ctDrag.moved; ctDrag = null;
+    if (moved) setMark(ui.mark);                        // restarts playback on the new loop if it was playing
   });
   $('markInfo').addEventListener('click', e => { if (e.target.id === 'markX') setMark(null); });
 
@@ -807,6 +827,9 @@
   document.addEventListener('keydown', e => {
     const t = e.target, typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'range';
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    // Space plays/stops from anywhere except a box you type words in (lyrics, title, artist)
+    const words = t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && /^(text|search|)$/.test(t.type));
+    if (e.code === 'Space' && !tap && typing && !words) { e.preventDefault(); t.blur(); togglePlay(); return; }
     if (typing) return;
     if (tap && (e.code === 'Space' || e.key === 'j' || e.key === 'f')) { e.preventDefault(); if (!e.repeat) onTap(); return; }
     if (e.code === 'Space') { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); togglePlay(); return; }
