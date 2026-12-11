@@ -101,9 +101,21 @@
   .r-ch span.up { bottom:16px; }
   .r-ct { font:11px ui-monospace,Menlo,monospace; color:var(--muted); }
   .r-ct.b1 { color:var(--ink); font-weight:700; }
+  .r-ct { cursor:pointer; }
+  .r-ct:hover { background:var(--accent-soft); }
+  .lsel { background-image:linear-gradient(rgba(31,122,114,.15),rgba(31,122,114,.15)); }
+  .lstart::after { content:''; position:absolute; left:-2px; top:0; bottom:0; width:3px; background:var(--accent); pointer-events:none; }
+  #markInfo { font-size:12px; color:var(--accent); white-space:nowrap; }
+  #markInfo button { padding:0 6px; font-size:11px; margin-left:2px; }
   .r-st { font:700 20px/1 -apple-system,Helvetica,Arial,sans-serif; cursor:pointer; user-select:none; }
   .r-st:hover { background:var(--accent-soft); }
-  .r-st.bs { font:700 14px ui-monospace,Menlo,monospace; }
+  .line > .r-st { height:32px; }
+  .r-st .g { display:inline-block; }
+  .r-st .g.a { transform:scaleY(1.55); transform-origin:50% 55%; -webkit-text-stroke:.6px currentColor; }
+  .r-st.bs .g { font-size:14px; }
+  .r-st.bs i { font:italic 700 10px -apple-system,Helvetica,Arial,sans-serif; margin-left:1px; }
+  #accInfo { font-size:12px; white-space:nowrap; }
+  #accInfo button { padding:0 6px; font-size:11px; }
   .r-st.hit { color:var(--accent); }
   .r-w { height:28px !important; font-size:13px; cursor:default; }
   .r-w.hold { background:var(--hold); }
@@ -137,13 +149,15 @@
     .r-w .sy.auto { color:var(--ink); }
     .r-w .sy.sel, .r-w .sy.next { background:none; color:var(--ink); }
     .now { box-shadow:none; }
+    .lsel { background-image:none; }
+    .lstart::after { display:none; }
     .r-st:hover { background:none; }
   }
 </style>
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">47</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">48</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -189,6 +203,8 @@
       <button id="play">▶ Play</button>
       <label>From <select id="from"></select></label>
       <label class="chk"><input type="checkbox" id="oLoop"> Loop</label>
+      <span id="markInfo"></span>
+      <span id="accInfo"></span>
       <label>Tempo <input type="range" id="bpm" min="40" max="200" step="1"> <b id="bpmV"></b></label>
       <label class="chk"><input type="checkbox" id="oMet"> Metronome</label>
       <label class="chk"><input type="checkbox" id="oCount"> Count-in</label>
@@ -201,7 +217,7 @@
       <button id="undo" title="Undo (⌘Z)">↶</button><button id="redo" title="Redo (⇧⌘Z)">↷</button>
       <button id="print">Print / PDF</button>
     </div>
-    <div class="keys"><b>Words:</b> click to select · click an empty word slot to move it there · <b>← →</b> move (pushes neighbours) · <b>⌥ ← →</b> move it and the rest of the line · <b>⇧ ← →</b> hold shorter/longer · <b>Tab</b> next · double-click to edit · grey = rough guess, not placed yet · <b>• dot</b> = sung note: lyrics fill the dots in order · <b>⌥-click</b> a word slot = add/remove a dot &nbsp; <b>Strums:</b> click to change &nbsp; <b>Space</b> play/stop</div>
+    <div class="keys"><b>Words:</b> click to select · click an empty word slot to move it there · <b>← →</b> move (pushes neighbours) · <b>⌥ ← →</b> move it and the rest of the line · <b>⇧ ← →</b> hold shorter/longer · <b>Tab</b> next · double-click to edit · grey = rough guess, not placed yet · <b>• dot</b> = sung note: lyrics fill the dots in order · <b>⌥-click</b> a word slot = add/remove a dot &nbsp; <b>Strums:</b> click to change · <b>⇧-click</b> = accent on/off &nbsp; <b>Space</b> play/stop &nbsp; <b>Count row:</b> click a beat = play from there · <b>⇧-click</b> another beat = loop that stretch · <b>Esc</b> clears</div>
   </div>
   <div id="paper"></div>
 </main>
@@ -215,8 +231,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=47"></script>
-<script src="guitar.js?v=47"></script>
-<script src="app.js?v=47"></script>
+<script src="syllables.js?v=48"></script>
+<script src="guitar.js?v=48"></script>
+<script src="app.js?v=48"></script>
 </body>
 </html>

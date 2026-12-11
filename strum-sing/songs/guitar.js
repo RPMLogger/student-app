@@ -126,12 +126,13 @@ window.Guitar = (() => {
   function strum(t, chord, kind, shift, accent) {
     audio();
     const sh = chord ? shape(chord) : null;
-    if (kind === 'X' || !sh) { damp(t); noise(t, kind === 'X' ? 0.3 : 0.14, kind === 'X' ? 1400 : 2200); return; }
+    if (kind === 'X' || !sh) { damp(t); noise(t, (kind === 'X' ? 0.3 : 0.14) * (typeof accent === 'number' ? accent : 1), kind === 'X' ? 1400 : 2200); return; }
     let strings = sh.map((f, s) => f == null ? null : { s, midi: TUNE[s] + f + (shift || 0) }).filter(Boolean);
     let gap = 0.016, vol = 0.24;
     if (kind === 'U') { strings = strings.filter(x => x.s >= 3).reverse(); vol = 0.13; gap = 0.012; }
     else if (kind === 'B') { strings = strings.slice(0, 2); vol = 0.28; gap = 0.024; }
-    if (accent) vol *= 1.08;
+    const boost = accent === true ? 1.08 : +accent || 1;        // true = bar downbeat, number = accent strength
+    vol *= boost;
     damp(t, true);
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
     lp.frequency.value = kind === 'U' ? 2600 : kind === 'B' ? 1500 : 2000;

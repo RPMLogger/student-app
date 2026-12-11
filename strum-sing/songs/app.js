@@ -40,7 +40,7 @@
   const store = JSON.parse(localStorage.getItem(KEY) || 'null') || { songs: {}, order: [], cur: null };
   const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true },
     JSON.parse(localStorage.getItem(UIKEY) || '{}'));
-  ui.sel = null; ui.from = 'all';
+  ui.sel = null; ui.from = 'all'; ui.mark = null;
   let song;
 
   function newSection(name, n) { return { id: uid(), name, nbars: n, chords: '', bars: [], lyrics: '', place: [] }; }
@@ -100,7 +100,7 @@
     return out;
   }
   function timeline() {
-    const spb = SPB(), off = [], chordAt = [], strumAt = [], voiceAt = new Set();
+    const spb = SPB(), off = [], chordAt = [], strumAt = [], accAt = [], voiceAt = new Set();
     let tot = 0, cur = null;
     song.sections.forEach(sec => {
       ensureBars(sec); off.push(tot);
@@ -109,13 +109,18 @@
       placeSec(sec).syl.forEach(s => { if (s.pos < S) voiceAt.add(tot * spb + s.pos); });   // … and placed words
       for (let b = 0; b < sec.nbars; b++) for (let x = 0; x < spb; x++) {
         if (ch[b][x]) cur = ch[b][x];
-        chordAt.push(cur); strumAt.push(sec.bars[b][x] || '-');
+        chordAt.push(cur); strumAt.push(sec.bars[b][x] || '-'); accAt.push(isAcc(sec, b, x));
       }
       tot += sec.nbars;
     });
-    return { off, total: tot, chordAt, strumAt, voiceAt };
+    return { off, total: tot, chordAt, strumAt, accAt, voiceAt };
   }
   const shift = () => (+song.tune || 0) + (+song.capo || 0);
+  const isAcc = (sec, b, x) => !!(sec.acc && (sec.acc[b] >> x & 1));      // accents: one bitmask per bar
+  function strumHtml(c, ac) {
+    const g = c === 'B' ? '↓<i>b</i>' : (GLYPH[c] || '');
+    return g ? `<span class="g${ac ? ' a' : ''}">${g}</span>` : '';
+  }
 
   /* ---------- lyrics → syllables → places ---------- */
   function rawLineIdx(sec) { const idx = []; sec.lyrics.split('\n').forEach((l, k) => { if (l.trim()) idx.push(k); }); return idx; }
@@ -324,8 +329,8 @@
         r += `<div class="lab">Strum</div>`;
         bars.forEach((b, k) => {
           for (let x = 0; x < spb; x++) {
-            const c = sec.bars[b][x];
-            r += `<div class="${cls(k, x)} r-st${c === 'B' ? ' bs' : ''}" data-s="${si}" data-b="${b}" data-x="${x}" data-g="${base + b * spb + x}">${GLYPH[c] || ''}</div>`;
+            const c = sec.bars[b][x], ac = c !== '-' && isAcc(sec, b, x);
+            r += `<div class="${cls(k, x)} r-st${c === 'B' ? ' bs' : ''}${ac ? ' acc' : ''}" data-s="${si}" data-b="${b}" data-x="${x}" data-g="${base + b * spb + x}">${strumHtml(c, ac)}</div>`;
           }
         }); r += pad;
         r += `<div class="lab">Words</div>`;
@@ -343,11 +348,12 @@
         h += `<div class="line" style="grid-template-columns:44px repeat(${2 * spb},minmax(0,1fr))">${r}</div>`;
       }
     });
-    h += `<div class="legend">↓ down · ↑ up · B bass / low strings · × chuck (muted) · shading = syllable held · ● = a sung note still waiting for its syllable</div>`;
+    h += `<div class="legend">↓ down · ↑ up · long arrow = accent (play it louder) · small ↓b = bass note / low strings · × chuck (muted) · shading = syllable held · ● = a sung note still waiting for its syllable</div>`;
     $('paper').innerHTML = h;
     nowMap = {}; nowEls = [];
     $('paper').querySelectorAll('[data-g]').forEach(e => (nowMap[e.dataset.g] = nowMap[e.dataset.g] || []).push(e));
     document.querySelectorAll('.sc').forEach(c => c.classList.toggle('on', !!ui.sel && +c.dataset.i === ui.sel.s));
+    markPaint();
   }
   let rq = 0;
   function paperSoon() { cancelAnimationFrame(rq); rq = requestAnimationFrame(renderPaper); }
@@ -361,7 +367,7 @@
   }
 
   /* ---------- left side events ---------- */
-  function switchSong(id) { stop(); song = store.songs[id]; store.cur = id; undoS.length = redoS.length = 0; ui.sel = null; ui.from = 'all'; save(); renderAll(); }
+  function switchSong(id) { stop(); song = store.songs[id]; store.cur = id; undoS.length = redoS.length = 0; ui.sel = null; ui.from = 'all'; ui.mark = null; ui.accFrom = null; accPaint(); save(); renderAll(); }
   $('songSel').addEventListener('change', e => switchSong(e.target.value));
   $('bNew').addEventListener('click', () => { addSong(newSong()); switchSong(song.id); $('fTitle').select(); });
   $('bDup').addEventListener('click', () => { const s = JSON.parse(JSON.stringify(song)); s.id = uid(); s.title += ' (copy)'; addSong(s); switchSong(s.id); });
@@ -396,8 +402,8 @@
   $('fCapo').addEventListener('change', e => { snap(); song.capo = +e.target.value; save(); paperSoon(); });
   $('fBeats').addEventListener('change', e => {
     snap(); song.beats = +e.target.value; song.pattern = PRESETS[song.beats][0].p.slice();
-    song.sections.forEach(s => { s.bars = []; ensureBars(s); });
-    save(); renderPattern(); renderPaper();
+    song.sections.forEach(s => { s.bars = []; s.acc = []; ensureBars(s); });
+    ui.mark = null; save(); renderPattern(); renderPaper();
   });
   function setTempo(v) {
     v = clamp(v | 0 || 80, 40, 220); snap('tempo'); song.tempo = v; save();
@@ -440,7 +446,7 @@
   $('autoSplit').checked = ui.autoSplit;
   $('autoSplit').addEventListener('change', e => { ui.autoSplit = e.target.checked; saveUi(); });
   $('addSec').addEventListener('click', () => { snap(); song.sections.push(newSection('Section ' + (song.sections.length + 1), 8)); afterStructure(); });
-  function afterStructure() { song.sections.forEach(ensureBars); save(); ui.sel = null; renderSections(); renderFrom(); renderPaper(); }
+  function afterStructure() { song.sections.forEach(ensureBars); save(); ui.sel = null; ui.mark = null; renderSections(); renderFrom(); renderPaper(); }
   const secOf = el => { const c = el.closest('.sc'); return c ? +c.dataset.i : -1; };
   $('secList').addEventListener('input', e => {
     const i = secOf(e.target); if (i < 0) return;
@@ -527,6 +533,12 @@
   /* ---------- paper events: strums + words ---------- */
   $('paper').addEventListener('click', e => {
     const st = e.target.closest('.r-st');
+    if (st && e.shiftKey) {                    // ⇧-click a strum = accent on / off
+      const si = +st.dataset.s, b = +st.dataset.b, x = +st.dataset.x, sec = song.sections[si];
+      if (sec.bars[b][x] === '-') return;
+      snap(); sec.acc = sec.acc || []; sec.acc[b] = (sec.acc[b] | 0) ^ (1 << x);
+      ui.accFrom = { s: si, b }; save(); renderPaper(); accPaint(); return;
+    }
     if (st) {
       const sec = song.sections[+st.dataset.s], b = +st.dataset.b, x = +st.dataset.x, bar = sec.bars[b];
       const nx = CYCLE[(CYCLE.indexOf(bar[x]) + 1) % CYCLE.length];
@@ -641,10 +653,10 @@
     nowEls.forEach(e => e.classList.remove('now')); nowEls = [];
     if (wasTap) renderPaper();
   }
-  function play(startBar, endBar, loop) {
+  function play(startBar, endBar, loop) { playSlots(startBar * SPB(), (endBar - startBar) * SPB(), loop); }
+  function playSlots(from, len, loop) {
     stop();
     const A = Guitar.audio(), T = timeline(), spb = SPB(), sx = 60 / song.tempo / 4;
-    const from = startBar * spb, len = (endBar - startBar) * spb;
     if (len <= 0) return;
     const t0 = A.currentTime + 0.2 + (ui.countIn ? spb * sx : 0);
     if (ui.countIn) for (let k = 0; k < song.beats; k++) Guitar.click(t0 - spb * sx + k * 4 * sx, k === 0);
@@ -660,7 +672,7 @@
         }
         const g = from + (k % len), t = t0 + k * sx, x = g % spb, c = T.strumAt[g];
         if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
-        if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), x === 0);
+        if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0);
         if (ui.voice && T.voiceAt.has(g)) Guitar.ta(t);
         k++;
       }
@@ -680,10 +692,64 @@
   }
   function togglePlay() {
     if (playing) { stop(); return; }
+    if (ui.mark) {                                     // a beat clicked on the Count row
+      const a = ui.mark.a * 4;
+      if (ui.mark.b != null) playSlots(a, (ui.mark.b - ui.mark.a + 1) * 4, true);   // ⇧-click stretch: always loops
+      else playSlots(a, timeline().total * SPB() - a, ui.loop);                     // play from here to the end
+      return;
+    }
     const [a, b] = playRange(); play(a, b, ui.loop);
   }
+
+  /* ---------- start point / loop stretch (Count row) ---------- */
+  function beatName(gb) {                              // global beat → "Verse 2 · bar 3 beat 2"
+    const T = timeline(), spb = SPB(), slot = gb * 4;
+    let s = T.off.findIndex((o, i) => slot >= o * spb && slot < (o + song.sections[i].nbars) * spb); if (s < 0) s = 0;
+    const inSec = slot - T.off[s] * spb;
+    return `${song.sections[s].name} · bar ${Math.floor(inSec / spb) + 1} beat ${Math.floor((inSec % spb) / 4) + 1}`;
+  }
+  function markPaint() {
+    $('paper').querySelectorAll('.lsel, .lstart').forEach(e => e.classList.remove('lsel', 'lstart'));
+    const m = ui.mark, info = $('markInfo');
+    if (!m) { info.innerHTML = ''; return; }
+    const end = m.b != null ? m.b : m.a;
+    if (m.b != null) for (let g = m.a * 4; g < end * 4 + 4; g++) (nowMap[g] || []).forEach(e => e.classList.add('lsel'));
+    (nowMap[m.a * 4] || []).forEach(e => e.classList.add('lstart'));
+    const n = m.b != null ? m.b - m.a + 1 : 0;
+    info.innerHTML = (m.b != null
+      ? `Loop <b>${n} beat${n > 1 ? 's' : ''}</b>: ${esc(beatName(m.a))} → ${esc(beatName(m.b).replace(/^.* · bar/, 'bar'))}`
+      : `Start: <b>${esc(beatName(m.a))}</b>`) + ` <button id="markX" title="Clear (Esc)">✕</button>`;
+  }
+  /* ---------- accents: copy one bar's accents through ---------- */
+  function accPaint() {
+    const f = ui.accFrom, info = $('accInfo');
+    if (!f || !song.sections[f.s]) { info.innerHTML = ''; return; }
+    const sec = song.sections[f.s], n = [...Array(SPB()).keys()].filter(x => isAcc(sec, f.b, x)).length;
+    info.innerHTML = `Accents of <b>${esc(sec.name)} bar ${f.b + 1}</b> (${n}): copy to ` +
+      `<button data-acc="sec">all of ${esc(sec.name)}</button> <button data-acc="song">whole song</button> <button data-acc="x" title="Close">✕</button>`;
+  }
+  $('accInfo').addEventListener('click', e => {
+    const a = e.target.dataset && e.target.dataset.acc; if (!a) return;
+    const f = ui.accFrom;
+    if (a !== 'x' && f) {
+      const src = song.sections[f.s], mask = (src.acc && src.acc[f.b]) | 0;
+      snap();
+      (a === 'sec' ? [src] : song.sections).forEach(sec => { sec.acc = Array.from({ length: sec.nbars }, () => mask); });
+      save(); renderPaper();
+    }
+    ui.accFrom = null; accPaint();
+  });
+  function setMark(m) { ui.mark = m; markPaint(); if (playing && !tap) { stop(); togglePlay(); } }
+  $('paper').addEventListener('click', e => {
+    const ct = e.target.closest('.r-ct'); if (!ct) return;
+    const beat = Math.floor(+ct.dataset.g / 4);
+    if (e.shiftKey && ui.mark) setMark({ a: Math.min(ui.mark.anchor, beat), b: Math.max(ui.mark.anchor, beat), anchor: ui.mark.anchor });
+    else setMark({ a: beat, b: null, anchor: beat });
+  });
+  $('markInfo').addEventListener('click', e => { if (e.target.id === 'markX') setMark(null); });
+
   $('play').addEventListener('click', e => { e.currentTarget.blur(); togglePlay(); });
-  $('from').addEventListener('change', e => { ui.from = e.target.value; e.target.blur(); if (playing) togglePlay(); });
+  $('from').addEventListener('change', e => { ui.from = e.target.value; ui.mark = null; markPaint(); e.target.blur(); if (playing) togglePlay(); });
   $('bpm').addEventListener('input', e => { $('bpmV').textContent = e.target.value; });
   $('bpm').addEventListener('change', e => { setTempo(+e.target.value); e.target.blur(); if (playing && !tap) { stop(); togglePlay(); } });
   [['oLoop', 'loop'], ['oMet', 'met'], ['oCount', 'countIn'], ['oSound', 'sound'], ['oVoice', 'voice'], ['oHold', 'hold']].forEach(([id, k]) => {
@@ -744,7 +810,7 @@
     if (typing) return;
     if (tap && (e.code === 'Space' || e.key === 'j' || e.key === 'f')) { e.preventDefault(); if (!e.repeat) onTap(); return; }
     if (e.code === 'Space') { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); togglePlay(); return; }
-    if (e.key === 'Escape') { if (playing) stop(); else if (ui.sel) { ui.sel = null; renderPaper(); } return; }
+    if (e.key === 'Escape') { if (playing) stop(); else if (ui.sel) { ui.sel = null; renderPaper(); } else if (ui.mark) setMark(null); return; }
     if (e.key === 'Tab' && ui.sel) { e.preventDefault(); selStep(e.shiftKey ? -1 : 1); return; }
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ui.sel) {
       e.preventDefault();
