@@ -113,7 +113,8 @@
   .r-w .sy.tight { font-size:11px; letter-spacing:-.2px; }
   .r-w .sy.sel { background:var(--accent); color:#fff; }
   .r-w .sy.next { background:#f6d860; color:var(--ink); }
-  .r-w .dot { position:absolute; left:4px; top:3px; font-size:16px; line-height:1; color:var(--accent); pointer-events:none; }
+  .r-w .dot { position:absolute; left:3px; top:50%; width:11px; height:11px; margin-top:-5.5px; border-radius:50%;
+    background:var(--accent); box-shadow:0 0 0 2px #fff, 0 0 0 3px var(--accent); pointer-events:none; }
   .r-w input { position:absolute; left:0; top:2px; z-index:3; width:90px; font-size:13px; padding:2px 4px;
     border:1px solid var(--accent); border-radius:3px; }
   .now { box-shadow:inset 0 0 0 100px rgba(184,50,42,.10); }
@@ -143,7 +144,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">45</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">46</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -193,6 +194,7 @@
       <label class="chk"><input type="checkbox" id="oMet"> Metronome</label>
       <label class="chk"><input type="checkbox" id="oCount"> Count-in</label>
       <label class="chk"><input type="checkbox" id="oSound"> Strum sound</label>
+      <label class="chk" title="A short sung &quot;ta&quot; on every dot and placed word"><input type="checkbox" id="oVoice"> Voice (ta)</label>
       <label class="chk"><input type="checkbox" id="oHold"> Hold shading</label>
       <button id="tap" title="Plays the part; press Space on every syllable as it's sung">🎤 Tap words</button>
       <span id="tapInfo"></span>
@@ -214,8 +216,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=45"></script>
-<script src="guitar.js?v=45"></script>
-<script src="app.js?v=45"></script>
+<script src="syllables.js?v=46"></script>
+<script src="guitar.js?v=46"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

@@ -85,7 +85,7 @@ window.Guitar = (() => {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       const comp = ctx.createDynamicsCompressor();
-      master = ctx.createGain(); master.gain.value = 0.9;
+      master = ctx.createGain(); master.gain.value = 0.7;
       master.connect(comp).connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume();
@@ -96,16 +96,20 @@ window.Guitar = (() => {
     const sr = ctx.sampleRate, f = 440 * Math.pow(2, (midi - 69) / 12);
     const len = Math.floor(sr * 2.4), N = Math.max(2, Math.round(sr / f));
     const buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
-    let prev = 0;
-    for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; d[i] = (r + prev) * 0.5; prev = r; }
-    const k = 0.5 * 0.9965;
-    for (let i = N; i < len; i++) d[i] = k * (d[i - N] + d[i - N - 1 < 0 ? 0 : i - N - 1]);
+    // soft pluck: smoothed noise (a thumb/felt pick, not a sharp pick), then a darker string loss
+    const ex = new Float32Array(N);
+    for (let i = 0; i < N; i++) ex[i] = Math.random() * 2 - 1;
+    for (let pass = 0; pass < 3; pass++) { let p = ex[N - 1]; for (let i = 0; i < N; i++) { p += 0.45 * (ex[i] - p); ex[i] = p; } }
+    let mx = 0; for (let i = 0; i < N; i++) mx = Math.max(mx, Math.abs(ex[i]));
+    for (let i = 0; i < N; i++) d[i] = ex[i] / (mx || 1);
+    const k = 0.9955;
+    for (let i = N; i < len; i++) d[i] = k * (0.42 * d[i - N] + 0.58 * d[i - N - 1 < 0 ? 0 : i - N - 1]);
     const fade = Math.floor(sr * 0.15);
     for (let i = 0; i < fade; i++) d[len - 1 - i] *= i / fade;
     return (bufCache[midi] = buf);
   }
-  function damp(t) {
-    ringing.forEach(g => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.025); });
+  function damp(t, soft) {               // soft = let the old strum fade under the new one (smoother)
+    ringing.forEach(g => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, soft ? 0.07 : 0.025); });
     ringing = [];
   }
   function noise(t, vol, freq) {                       // chuck / muted brush
@@ -122,19 +126,22 @@ window.Guitar = (() => {
   function strum(t, chord, kind, shift, accent) {
     audio();
     const sh = chord ? shape(chord) : null;
-    if (kind === 'X' || !sh) { damp(t); noise(t, kind === 'X' ? 0.55 : 0.25, kind === 'X' ? 1700 : 2600); return; }
+    if (kind === 'X' || !sh) { damp(t); noise(t, kind === 'X' ? 0.3 : 0.14, kind === 'X' ? 1400 : 2200); return; }
     let strings = sh.map((f, s) => f == null ? null : { s, midi: TUNE[s] + f + (shift || 0) }).filter(Boolean);
-    let gap = 0.011, vol = 0.32;
-    if (kind === 'U') { strings = strings.filter(x => x.s >= 2).reverse(); vol = 0.22; gap = 0.009; }
-    else if (kind === 'B') { strings = strings.slice(0, 2); vol = 0.42; gap = 0.02; }
-    if (accent) vol *= 1.12;
-    damp(t);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = kind === 'U' ? 4200 : 3200;
+    let gap = 0.016, vol = 0.24;
+    if (kind === 'U') { strings = strings.filter(x => x.s >= 3).reverse(); vol = 0.13; gap = 0.012; }
+    else if (kind === 'B') { strings = strings.slice(0, 2); vol = 0.28; gap = 0.024; }
+    if (accent) vol *= 1.08;
+    damp(t, true);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
+    lp.frequency.value = kind === 'U' ? 2600 : kind === 'B' ? 1500 : 2000;
     lp.connect(master);
     strings.forEach((x, i) => {
-      const src = ctx.createBufferSource(), g = ctx.createGain();
-      src.buffer = pluck(x.midi); g.gain.value = vol;
-      src.connect(g).connect(lp); src.start(t + i * gap); ringing.push(g);
+      const src = ctx.createBufferSource(), g = ctx.createGain(), st = t + i * gap;
+      src.buffer = pluck(x.midi);
+      g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + 0.006);   // no pick click
+      g.gain.setTargetAtTime(vol * 0.35, st + 0.05, 0.5);                                         // settles, rings softly
+      src.connect(g).connect(lp); src.start(st); ringing.push(g);
     });
   }
   function click(t, acc) {
@@ -144,6 +151,18 @@ window.Guitar = (() => {
     g.gain.setValueAtTime(acc ? 0.3 : 0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
     o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.06);
   }
+  function ta(t) {                         // a short sung "ta" on each sung note (same voice as the Rhythm Trainer)
+    audio();
+    const o = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(392, t); o.frequency.linearRampToValueAtTime(386, t + 0.15);
+    f1.type = 'bandpass'; f1.frequency.value = 760; f1.Q.value = 3;
+    f2.type = 'bandpass'; f2.frequency.value = 1250; f2.Q.value = 4;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+    o.connect(f1).connect(g); o.connect(f2).connect(g); g.connect(ctx.destination);
+    o.start(t); o.stop(t + 0.2);
+    noise(t, 0.1, 3500);
+  }
   const now = () => (ctx ? ctx.currentTime : 0);
-  return { shape, audio, strum, click, damp, now };
+  return { shape, audio, strum, click, ta, damp, now };
 })();

@@ -38,7 +38,7 @@
 
   /* ---------- state ---------- */
   const store = JSON.parse(localStorage.getItem(KEY) || 'null') || { songs: {}, order: [], cur: null };
-  const ui = Object.assign({ met: true, countIn: true, sound: true, loop: false, hold: true, autoSplit: true },
+  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true },
     JSON.parse(localStorage.getItem(UIKEY) || '{}'));
   ui.sel = null; ui.from = 'all';
   let song;
@@ -100,18 +100,20 @@
     return out;
   }
   function timeline() {
-    const spb = SPB(), off = [], chordAt = [], strumAt = [];
+    const spb = SPB(), off = [], chordAt = [], strumAt = [], voiceAt = new Set();
     let tot = 0, cur = null;
     song.sections.forEach(sec => {
       ensureBars(sec); off.push(tot);
-      const ch = chordBars(sec);
+      const ch = chordBars(sec), S = sec.nbars * spb;
+      dotsOf(sec, S).forEach(p => voiceAt.add(tot * spb + p));                         // sung notes …
+      placeSec(sec).syl.forEach(s => { if (s.pos < S) voiceAt.add(tot * spb + s.pos); });   // … and placed words
       for (let b = 0; b < sec.nbars; b++) for (let x = 0; x < spb; x++) {
         if (ch[b][x]) cur = ch[b][x];
         chordAt.push(cur); strumAt.push(sec.bars[b][x] || '-');
       }
       tot += sec.nbars;
     });
-    return { off, total: tot, chordAt, strumAt };
+    return { off, total: tot, chordAt, strumAt, voiceAt };
   }
   const shift = () => (+song.tune || 0) + (+song.capo || 0);
 
@@ -334,14 +336,14 @@
               const sel = ui.sel && ui.sel.s === si && ui.sel.i === s.i && ui.sel.j === s.j;
               const nx = tap && tap.list[tap.k] && tap.list[tap.k].s === si && tap.list[tap.k].i === s.i && tap.list[tap.k].j === s.j;
               return `<span class="sy${s.auto ? ' auto' : ''}${s.tight ? ' tight' : ''}${sel ? ' sel' : ''}${nx ? ' next' : ''}" data-i="${s.i}" data-j="${s.j}">${esc(s.t)}</span>`;
-            }).join(' ') : dotSet.has(p) ? '<span class="dot">•</span>' : '';
+            }).join(' ') : dotSet.has(p) ? '<span class="dot"></span>' : '';
             r += `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
           }
         }); r += pad;
         h += `<div class="line" style="grid-template-columns:44px repeat(${2 * spb},minmax(0,1fr))">${r}</div>`;
       }
     });
-    h += `<div class="legend">↓ down · ↑ up · B bass / low strings · × chuck (muted) · shading = syllable held · • = a sung note still waiting for its syllable</div>`;
+    h += `<div class="legend">↓ down · ↑ up · B bass / low strings · × chuck (muted) · shading = syllable held · ● = a sung note still waiting for its syllable</div>`;
     $('paper').innerHTML = h;
     nowMap = {}; nowEls = [];
     $('paper').querySelectorAll('[data-g]').forEach(e => (nowMap[e.dataset.g] = nowMap[e.dataset.g] || []).push(e));
@@ -659,6 +661,7 @@
         const g = from + (k % len), t = t0 + k * sx, x = g % spb, c = T.strumAt[g];
         if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
         if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), x === 0);
+        if (ui.voice && T.voiceAt.has(g)) Guitar.ta(t);
         k++;
       }
     }
@@ -683,7 +686,7 @@
   $('from').addEventListener('change', e => { ui.from = e.target.value; e.target.blur(); if (playing) togglePlay(); });
   $('bpm').addEventListener('input', e => { $('bpmV').textContent = e.target.value; });
   $('bpm').addEventListener('change', e => { setTempo(+e.target.value); e.target.blur(); if (playing && !tap) { stop(); togglePlay(); } });
-  [['oLoop', 'loop'], ['oMet', 'met'], ['oCount', 'countIn'], ['oSound', 'sound'], ['oHold', 'hold']].forEach(([id, k]) => {
+  [['oLoop', 'loop'], ['oMet', 'met'], ['oCount', 'countIn'], ['oSound', 'sound'], ['oVoice', 'voice'], ['oHold', 'hold']].forEach(([id, k]) => {
     $(id).checked = ui[k];
     $(id).addEventListener('change', e => { ui[k] = e.target.checked; saveUi(); e.target.blur(); if (k === 'hold') document.body.classList.toggle('nohold', !ui.hold); });
   });
