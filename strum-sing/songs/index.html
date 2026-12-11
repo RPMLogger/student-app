@@ -113,6 +113,7 @@
   .r-w .sy.tight { font-size:11px; letter-spacing:-.2px; }
   .r-w .sy.sel { background:var(--accent); color:#fff; }
   .r-w .sy.next { background:#f6d860; color:var(--ink); }
+  .r-w .dot { position:absolute; left:4px; top:3px; font-size:16px; line-height:1; color:var(--accent); pointer-events:none; }
   .r-w input { position:absolute; left:0; top:2px; z-index:3; width:90px; font-size:13px; padding:2px 4px;
     border:1px solid var(--accent); border-radius:3px; }
   .now { box-shadow:inset 0 0 0 100px rgba(184,50,42,.10); }
@@ -134,6 +135,7 @@
     .line { margin-bottom:16px; }
     .r-w .sy.auto { color:var(--ink); }
     .r-w .sy.sel, .r-w .sy.next { background:none; color:var(--ink); }
+    .r-w .dot { display:none; }
     .now { box-shadow:none; }
     .r-st:hover { background:none; }
   }
@@ -141,7 +143,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">43</span></span></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">44</span></span></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -198,7 +200,7 @@
       <button id="undo" title="Undo (⌘Z)">↶</button><button id="redo" title="Redo (⇧⌘Z)">↷</button>
       <button id="print">Print / PDF</button>
     </div>
-    <div class="keys"><b>Words:</b> click to select · click an empty word slot to move it there · <b>← →</b> move (pushes neighbours) · <b>⌥ ← →</b> move it and the rest of the line · <b>⇧ ← →</b> hold shorter/longer · <b>Tab</b> next · double-click to edit · grey = rough guess, not placed yet &nbsp; <b>Strums:</b> click to change &nbsp; <b>Space</b> play/stop</div>
+    <div class="keys"><b>Words:</b> click to select · click an empty word slot to move it there · <b>← →</b> move (pushes neighbours) · <b>⌥ ← →</b> move it and the rest of the line · <b>⇧ ← →</b> hold shorter/longer · <b>Tab</b> next · double-click to edit · grey = rough guess, not placed yet · <b>• dot</b> = sung note: lyrics fill the dots in order · <b>⌥-click</b> a word slot = add/remove a dot &nbsp; <b>Strums:</b> click to change &nbsp; <b>Space</b> play/stop</div>
   </div>
   <div id="paper"></div>
 </main>
@@ -212,8 +214,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=43"></script>
-<script src="guitar.js?v=43"></script>
-<script src="app.js?v=43"></script>
+<script src="syllables.js?v=44"></script>
+<script src="guitar.js?v=44"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>

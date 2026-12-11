@@ -136,12 +136,20 @@
     const step = [4, 2, 1].find(s => n * s <= room) || 1;
     return Array.from({ length: n }, (_, k) => Math.min(S - 1, start + k * step));
   }
+  const dotsOf = (sec, S) => (sec.dots || []).filter(d => d >= 0 && d < S).sort((a, b) => a - b);
   function placeSec(sec) {
     const S = sec.nbars * SPB(), lines = linesOf(sec), L = lines.length, byLine = [], syl = [];
+    const dots = dotsOf(sec, S); let dk = 0;      // dots = sung notes from the sheet music; syllables fill them in order
     lines.forEach((text, i) => {
       const sy = sylsOf(text), e = sec.place[i];
       if (e && e.text === text && e.pos.length === sy.length) byLine.push({ text, sy, pos: e.pos, len: e.len, auto: false });
+      else if (dk < dots.length) {
+        const pos = [];
+        sy.forEach((_, q) => pos.push(dk + q < dots.length ? dots[dk + q] : Math.min(S - 1, pos[q - 1] + 1)));
+        byLine.push({ text, sy, pos, len: pos.map(() => null), auto: dk + sy.length > dots.length });
+      }
       else { const pos = autoPos(i, L, S, sy.length); byLine.push({ text, sy, pos, len: pos.map(() => null), auto: true }); }
+      dk += sy.length;
     });
     byLine.forEach((ln, i) => {
       const nl = byLine.slice(i + 1).find(x => x.pos.length), n = ln.pos.length;
@@ -240,8 +248,8 @@
   }
   function secInfo(sec) {
     const L = linesOf(sec), n = L.reduce((a, l) => a + sylsOf(l).length, 0);
-    const cells = chordCells(sec).length;
-    return `${sec.nbars} bars · ${L.length} lines · ${n} syllables` + (cells && cells < sec.nbars ? ` · chords for ${cells} bars` : '');
+    const cells = chordCells(sec).length, d = dotsOf(sec, sec.nbars * SPB()).length;
+    return `${sec.nbars} bars · ${L.length} lines · ${n} syllables` + (d ? ` / ${d} dots` : '') + (cells && cells < sec.nbars ? ` · chords for ${cells} bars` : '');
   }
   function renderSections() {
     $('secList').innerHTML = song.sections.map((sec, i) => `
@@ -261,6 +269,7 @@
           <button data-a="split" title="Split every word without a hyphen into syllables">Auto-split</button>
           <button data-a="place" title="Forget hand placement for this part (back to the rough guess)">Reset word places</button>
           <button data-a="pattern" title="Put the strumming pattern on every bar of this part">Apply pattern here</button>
+          ${(sec.dots || []).length ? `<button data-a="dots" title="Remove all dots (sung notes) from this part">Clear dots</button>` : ''}
         </div>
       </div>`).join('');
   }
@@ -285,7 +294,7 @@
     if (!song.sections.length) h += `<div class="empty">Add a section on the left.</div>`;
     song.sections.forEach((sec, si) => {
       const ch = chordBars(sec), P = placeSec(sec), S = sec.nbars * spb, base = T.off[si] * spb;
-      const sylAt = {}, hold = new Uint8Array(S);
+      const sylAt = {}, hold = new Uint8Array(S), dotSet = new Set(dotsOf(sec, S));
       P.syl.forEach((s, q) => {
         if (s.pos >= S) return;
         const nx = P.syl[q + 1], gap = nx && nx.i === s.i ? nx.pos - s.pos : 9;
@@ -325,14 +334,14 @@
               const sel = ui.sel && ui.sel.s === si && ui.sel.i === s.i && ui.sel.j === s.j;
               const nx = tap && tap.list[tap.k] && tap.list[tap.k].s === si && tap.list[tap.k].i === s.i && tap.list[tap.k].j === s.j;
               return `<span class="sy${s.auto ? ' auto' : ''}${s.tight ? ' tight' : ''}${sel ? ' sel' : ''}${nx ? ' next' : ''}" data-i="${s.i}" data-j="${s.j}">${esc(s.t)}</span>`;
-            }).join(' ') : '';
+            }).join(' ') : dotSet.has(p) ? '<span class="dot">•</span>' : '';
             r += `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
           }
         }); r += pad;
         h += `<div class="line" style="grid-template-columns:44px repeat(${2 * spb},minmax(0,1fr))">${r}</div>`;
       }
     });
-    h += `<div class="legend">↓ down · ↑ up · B bass / low strings · × chuck (muted) · shading = syllable held</div>`;
+    h += `<div class="legend">↓ down · ↑ up · B bass / low strings · × chuck (muted) · shading = syllable held · • = a sung note still waiting for its syllable</div>`;
     $('paper').innerHTML = h;
     nowMap = {}; nowEls = [];
     $('paper').querySelectorAll('[data-g]').forEach(e => (nowMap[e.dataset.g] = nowMap[e.dataset.g] || []).push(e));
@@ -469,6 +478,7 @@
       b.closest('.sc').querySelector('.s-lyr').value = sec.lyrics; save(); refreshInfo(i); renderPaper(); return;
     }
     else if (a === 'place') { S[i].place = []; save(); renderPaper(); return; }
+    else if (a === 'dots') { S[i].dots = []; save(); renderSections(); renderPaper(); return; }
     else if (a === 'pattern') { S[i].bars = []; ensureBars(S[i]); save(); renderPaper(); return; }
     afterStructure();
   });
@@ -523,6 +533,11 @@
       return;
     }
     const sy = e.target.closest('.sy'), cell = e.target.closest('.r-w');
+    if (cell && e.altKey) {                    // ⌥-click = add / remove a dot (sung note)
+      const si = +cell.dataset.s, p = +cell.dataset.p, sec = song.sections[si], d = sec.dots || [];
+      snap(); sec.dots = d.includes(p) ? d.filter(x => x !== p) : d.concat(p).sort((a, b) => a - b);
+      save(); refreshInfo(si); renderPaper(); return;
+    }
     if (sy && cell) { ui.sel = { s: +cell.dataset.s, i: +sy.dataset.i, j: +sy.dataset.j }; renderPaper(); return; }
     if (cell && ui.sel && +cell.dataset.s === ui.sel.s) { moveTo(+cell.dataset.p); return; }
     if (ui.sel) { ui.sel = null; renderPaper(); }
