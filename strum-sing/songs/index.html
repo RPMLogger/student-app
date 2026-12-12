@@ -159,7 +159,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">49</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">50</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -213,6 +213,7 @@
       <label class="chk"><input type="checkbox" id="oSound"> Strum sound</label>
       <label class="chk" title="A short sung &quot;ta&quot; on every dot and placed word"><input type="checkbox" id="oVoice"> Voice (ta)</label>
       <label class="chk"><input type="checkbox" id="oHold"> Hold shading</label>
+      <label class="chk" title="Show the e and a columns. They show by themselves when the song uses them; tick this to add 16ths to a song that has none."><input type="checkbox" id="oSix"> 16ths (e, a)</label>
       <button id="tap" title="Plays the part; press Space on every syllable as it's sung">🎤 Tap words</button>
       <span id="tapInfo"></span>
       <span class="grow"></span>
@@ -233,8 +234,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=49"></script>
-<script src="guitar.js?v=49"></script>
-<script src="app.js?v=49"></script>
+<script src="syllables.js?v=50"></script>
+<script src="guitar.js?v=50"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>

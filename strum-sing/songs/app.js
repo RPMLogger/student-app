@@ -77,6 +77,14 @@
   /* ---------- song helpers ---------- */
   const SPB = () => song.beats * 4;
   function counts() { const c = []; for (let b = 1; b <= song.beats; b++) c.push(String(b), 'e', '&', 'a'); return c; }
+  /* 8th-note grid: the e and a columns are drawn only when the song uses them (or "16ths" is ticked).
+     Slots stay 16ths in the data; GR = slots per drawn column (2 = 8ths, 1 = 16ths), set by renderPaper. */
+  let GR = 1;
+  const odd16 = bar => [...bar].some((c, x) => x % 2 && c !== '-');
+  function needs16() {
+    return song.sections.some(sec => sec.bars.some(odd16) || dotsOf(sec, sec.nbars * SPB()).some(d => d % 2) ||
+      placeSec(sec).byLine.some(ln => !ln.auto && ln.pos.some(p => p % 2)));      // grey guesses don't count
+  }
   function patternBar(i) { return song.pattern[i % song.pattern.length]; }
   function ensureBars(sec) {
     const spb = SPB();
@@ -177,10 +185,10 @@
     return e;
   }
   const wordsOf = t => t.split(' ').filter(Boolean).map(w => w.split('-').filter(p => p !== '').length);
-  function reconcile(e, text) {            // keep word places when hyphens or a typo change
+  function reconcile(e, text, st) {        // keep word places when hyphens or a typo change
     if (e.text === text) return e;
     const pos = [], len = [];
-    const done = () => { for (let j = 1; j < pos.length; j++) if (pos[j] <= pos[j - 1]) pos[j] = pos[j - 1] + 1; return { text, pos, len }; };
+    const done = () => { for (let j = 1; j < pos.length; j++) if (pos[j] <= pos[j - 1]) pos[j] = pos[j - 1] + st; return { text, pos, len }; };
     const ow = wordsOf(e.text), nw = wordsOf(text);
     if (ow.length === nw.length) {         // same words: only the changed word moves its extra syllables
       let a = 0;
@@ -188,7 +196,7 @@
         const m = nw[w];
         for (let q = 0; q < m; q++) {
           if (q < oc) { pos.push(e.pos[a + q]); len.push(m === oc ? e.len[a + q] : null); }
-          else { pos.push((pos.length ? pos[pos.length - 1] : 0) + 1); len.push(null); }
+          else { pos.push((pos.length ? pos[pos.length - 1] : 0) + st); len.push(null); }
         }
         a += oc;
       });
@@ -201,7 +209,7 @@
       const oo = offs(oS), no = offs(nS); let prevK = -1;
       no.forEach((off, j) => {
         let k = 0; while (k + 1 < oo.length && oo[k + 1] <= off) k++;
-        if (k !== prevK) { pos.push(e.pos[k]); len.push(null); } else { pos.push(pos[j - 1] + 1); len.push(null); }
+        if (k !== prevK) { pos.push(e.pos[k]); len.push(null); } else { pos.push(pos[j - 1] + st); len.push(null); }
         prevK = k;
       });
       return done();
@@ -217,7 +225,9 @@
       if (k < 0 || used.has(k)) { out.push(null); return; }
       used.add(k);
       const e = old[k];
-      out.push(e && e.text === oldLines[k] ? reconcile(e, text) : null);
+      let r = e && e.text === oldLines[k] ? reconcile(e, text, GR) : null;
+      if (r && GR > 1 && r.pos.some(p => p >= sec.nbars * SPB())) r = reconcile(e, text, 1);   // no room: squeeze in as 16ths
+      out.push(r);
     });
     sec.place = out;
   }
@@ -238,19 +248,19 @@
     $('preset').innerHTML = (hit < 0 ? '<option value="-1">Custom</option>' : '') +
       list.map((p, i) => `<option value="${i}"${i === hit ? ' selected' : ''}>${esc(p.n)}</option>`).join('');
     $('twoBar').checked = song.pattern.length === 2;
-    const CT = counts();
+    const CT = counts(), st = song.six || song.pattern.some(odd16) ? 1 : 2;
     let h = '';
     song.pattern.forEach((bar, bi) => {
-      for (let x = 0; x < spb; x++) h += `<div class="${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${x % 4 === 0 ? ' b' : ''}">${CT[x]}</div>`;
+      for (let x = 0; x < spb; x += st) h += `<div class="${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${x % 4 === 0 ? ' b' : ''}">${CT[x]}</div>`;
     });
     song.pattern.forEach((bar, bi) => {
-      for (let x = 0; x < spb; x++) {
-        const end = x === spb - 1 && bi === song.pattern.length - 1 ? ' end' : '';
+      for (let x = 0; x < spb; x += st) {
+        const end = x === spb - st && bi === song.pattern.length - 1 ? ' end' : '';
         h += `<div class="c ${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${end}" data-b="${bi}" data-x="${x}">${GLYPH[bar[x]] || ''}</div>`;
       }
     });
     const g = $('patGrid');
-    g.className = 'pg'; g.style.gridTemplateColumns = `repeat(${spb * song.pattern.length}, 1fr)`;
+    g.className = 'pg'; g.style.gridTemplateColumns = `repeat(${spb / st * song.pattern.length}, 1fr)`;
     g.innerHTML = h;
   }
   function secInfo(sec) {
@@ -296,7 +306,8 @@
     return bits.filter(Boolean).map(esc).join(' · ');
   }
   function renderPaper() {
-    const spb = SPB(), CT = counts(), T = timeline();
+    const spb = SPB(), CT = counts(), T = timeline(), need = needs16(), st = GR = need || song.six ? 1 : 2;
+    $('oSix').checked = st === 1; $('oSix').disabled = need;
     let h = `<h1>${esc(song.title || 'Untitled')}</h1><div class="meta">${metaText()}</div>`;
     if (!song.sections.length) h += `<div class="empty">Add a section on the left.</div>`;
     song.sections.forEach((sec, si) => {
@@ -311,13 +322,13 @@
       });
       for (let b0 = 0; b0 < sec.nbars; b0 += 2) {
         const bars = b0 + 1 < sec.nbars ? [b0, b0 + 1] : [b0];
-        const pad = bars.length === 1 ? '<div class="pad"></div>'.repeat(spb) : '';
-        const cls = (k, x) => (x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : '') + (x === spb - 1 && k === bars.length - 1 ? ' end' : '');
+        const pad = bars.length === 1 ? '<div class="pad"></div>'.repeat(spb / st) : '';
+        const cls = (k, x) => (x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : '') + (x === spb - st && k === bars.length - 1 ? ' end' : '');
         let r = b0 === 0 ? `<div class="sec">${esc(sec.name)}</div>` : '';
         r += `<div class="lab lab-ch">Chord</div>`;
         bars.forEach((b, k) => {
           let last = -9, lastUp = false;
-          for (let x = 0; x < spb; x++) {
+          for (let x = 0; x < spb; x += st) {
             let inner = '';
             const c = ch[b][x];
             if (c) { const up = x - last <= 3 && !lastUp; inner = `<span${up ? ' class="up"' : ''}>${esc(c)}</span>`; last = x; lastUp = up; }
@@ -325,27 +336,27 @@
           }
         }); r += pad;
         r += `<div class="lab">Count</div>`;
-        bars.forEach((b, k) => { for (let x = 0; x < spb; x++) r += `<div class="${cls(k, x)} r-ct${x % 4 ? '' : ' b1'}" data-g="${base + b * spb + x}">${CT[x]}</div>`; }); r += pad;
+        bars.forEach((b, k) => { for (let x = 0; x < spb; x += st) r += `<div class="${cls(k, x)} r-ct${x % 4 ? '' : ' b1'}" data-g="${base + b * spb + x}">${CT[x]}</div>`; }); r += pad;
         r += `<div class="lab">Strum</div>`;
         bars.forEach((b, k) => {
-          for (let x = 0; x < spb; x++) {
+          for (let x = 0; x < spb; x += st) {
             const c = sec.bars[b][x], ac = c !== '-' && isAcc(sec, b, x);
             r += `<div class="${cls(k, x)} r-st${c === 'B' ? ' bs' : ''}${ac ? ' acc' : ''}" data-s="${si}" data-b="${b}" data-x="${x}" data-g="${base + b * spb + x}">${strumHtml(c, ac)}</div>`;
           }
         }); r += pad;
         r += `<div class="lab">Words</div>`;
         bars.forEach((b, k) => {
-          for (let x = 0; x < spb; x++) {
-            const p = b * spb + x, list = sylAt[p];
+          for (let x = 0; x < spb; x += st) {
+            const p = b * spb + x, list = st === 2 && sylAt[p + 1] ? (sylAt[p] || []).concat(sylAt[p + 1]) : sylAt[p];
             const inner = list ? list.map(s => {
               const sel = ui.sel && ui.sel.s === si && ui.sel.i === s.i && ui.sel.j === s.j;
               const nx = tap && tap.list[tap.k] && tap.list[tap.k].s === si && tap.list[tap.k].i === s.i && tap.list[tap.k].j === s.j;
-              return `<span class="sy${s.auto ? ' auto' : ''}${s.tight ? ' tight' : ''}${sel ? ' sel' : ''}${nx ? ' next' : ''}" data-i="${s.i}" data-j="${s.j}">${esc(s.t)}</span>`;
+              return `<span class="sy${s.auto ? ' auto' : ''}${s.tight ? ' tight' : ''}${sel ? ' sel' : ''}${nx ? ' next' : ''}" data-i="${s.i}" data-j="${s.j}"${s.pos > p ? ' style="left:calc(50% + 3px)"' : ''}>${esc(s.t)}</span>`;
             }).join(' ') : dotSet.has(p) ? '<span class="dot"></span>' : '';
             r += `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
           }
         }); r += pad;
-        h += `<div class="line" style="grid-template-columns:44px repeat(${2 * spb},minmax(0,1fr))">${r}</div>`;
+        h += `<div class="line" style="grid-template-columns:44px repeat(${2 * spb / st},minmax(0,1fr))">${r}</div>`;
       }
     });
     h += `<div class="legend">↓ down · ↑ up · long arrow = accent (play it louder) · small ↓b = bass note / low strings · × chuck (muted) · shading = syllable held · ● = a sung note still waiting for its syllable</div>`;
@@ -592,10 +603,10 @@
     return { sec, P, ln, S: sec.nbars * SPB() };
   }
   function push(e, j, p, S) {              // put syllable j at p; neighbours in the line get pushed along
-    const n = e.pos.length;
-    e.pos[j] = clamp(p, j, S - n + j);
-    for (let k = j + 1; k < n; k++) if (e.pos[k] <= e.pos[k - 1]) e.pos[k] = e.pos[k - 1] + 1;
-    for (let k = j - 1; k >= 0; k--) if (e.pos[k] >= e.pos[k + 1]) e.pos[k] = e.pos[k + 1] - 1;
+    const n = e.pos.length, st = n * GR <= S ? GR : 1;
+    e.pos[j] = clamp(p, j * st, S - (n - j) * st);
+    for (let k = j + 1; k < n; k++) if (e.pos[k] <= e.pos[k - 1]) e.pos[k] = e.pos[k - 1] + st;
+    for (let k = j - 1; k >= 0; k--) if (e.pos[k] >= e.pos[k + 1]) e.pos[k] = e.pos[k + 1] - st;
   }
   function moveTo(p) {
     const L = selLine(); if (!L) return;
@@ -607,11 +618,11 @@
     snap('nudge'); const e = materialize(L.sec, ui.sel.i), j = ui.sel.j, n = e.pos.length;
     if (mode === 'len') {
       const eff = placeSec(L.sec).syl.find(s => s.i === ui.sel.i && s.j === j).eff;
-      e.len[j] = Math.max(1, eff + d);
+      e.len[j] = Math.max(GR, eff + d * GR);
     } else if (mode === 'ripple') {
-      const lo = (j > 0 ? e.pos[j - 1] + 1 : 0) - e.pos[j], hi = L.S - 1 - e.pos[n - 1];
-      const dd = clamp(d, lo, hi); for (let k = j; k < n; k++) e.pos[k] += dd;
-    } else push(e, j, e.pos[j] + d, L.S);
+      const lo = (j > 0 ? e.pos[j - 1] + GR : 0) - e.pos[j], hi = L.S - GR - e.pos[n - 1];
+      const dd = clamp(d * GR, lo, hi); for (let k = j; k < n; k++) e.pos[k] += dd;
+    } else push(e, j, e.pos[j] + d * GR, L.S);
     save(); renderPaper();
   }
   function selStep(d) {
@@ -632,7 +643,7 @@
   }
   function setNow(g) {
     nowEls.forEach(e => e.classList.remove('now'));
-    nowEls = nowMap[g] || [];
+    nowEls = nowMap[g - g % GR] || [];
     nowEls.forEach(e => e.classList.add('now'));
     const el = nowEls[0];
     if (el) {
@@ -777,6 +788,8 @@
     $(id).addEventListener('change', e => { ui[k] = e.target.checked; saveUi(); e.target.blur(); if (k === 'hold') document.body.classList.toggle('nohold', !ui.hold); });
   });
 
+  $('oSix').addEventListener('change', e => { snap(); song.six = e.target.checked; e.target.blur(); save(); renderPattern(); renderPaper(); });
+
   /* ---------- tap the words in ---------- */
   function startTap() {
     if (tap) { stop(); return; }
@@ -807,16 +820,16 @@
     const it0 = tap.list[tap.k]; if (!it0 || !P0) return;
     const el = (Guitar.now() - P0.t0) / P0.sx;
     if (el < -2) return;                                 // still counting in
-    const g = P0.from + Math.max(0, Math.round(el)), { T, spb } = tap;
+    const g = P0.from + Math.max(0, Math.round(el / GR) * GR), { T, spb } = tap;
     let s = T.off.findIndex((o, x) => g >= o * spb && g < (o + song.sections[x].nbars) * spb);
     if (s < 0) s = song.sections.length - 1;
     let it = it0;
     if (s > it.s) { const f = tap.list.findIndex((x, q) => q >= tap.k && x.s >= s); if (f < 0) return; tap.k = f; it = tap.list[f]; }
     const sec = song.sections[it.s], S = sec.nbars * spb;
-    const pos = s < it.s ? 0 : clamp(g - T.off[it.s] * spb, 0, S - 1);
+    const pos = s < it.s ? 0 : clamp(g - T.off[it.s] * spb, 0, S - GR);
     const e = materialize(sec, it.i), n = e.pos.length;
-    e.pos[it.j] = Math.max(pos, it.j > 0 ? e.pos[it.j - 1] + 1 : 0); e.len[it.j] = null;
-    for (let q = it.j + 1; q < n; q++) if (e.pos[q] <= e.pos[q - 1]) e.pos[q] = Math.min(S - 1, e.pos[q - 1] + 1);
+    e.pos[it.j] = Math.max(pos, it.j > 0 ? e.pos[it.j - 1] + GR : 0); e.len[it.j] = null;
+    for (let q = it.j + 1; q < n; q++) if (e.pos[q] <= e.pos[q - 1]) e.pos[q] = Math.min(S - GR, e.pos[q - 1] + GR);
     tap.k++;
     save(); renderPaper(); tapInfo();
     if (P0) { const cur = Math.floor((Guitar.now() - P0.t0) / P0.sx); if (cur >= 0) setNow(P0.from + cur); }
