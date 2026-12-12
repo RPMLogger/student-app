@@ -79,6 +79,9 @@
   #play.on { background:var(--chord); border-color:var(--chord); }
   #tap.on { background:#f6d860; border-color:#d9b92e; font-weight:700; }
   #bpm { width:130px; }
+  .vol { display:inline-flex; align-items:center; gap:6px; }
+  .vol input[type=range] { width:80px; }
+  .vol input[type=range]:disabled { opacity:.35; }
   #tapInfo { font-size:13px; color:#7a5d00; font-weight:600; }
   .keys { font-size:11px; color:#999; }
   .keys b { color:#666; font-weight:600; }
@@ -159,7 +162,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">50</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">51</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -210,8 +213,8 @@
       <label>Tempo <input type="range" id="bpm" min="40" max="200" step="1"> <b id="bpmV"></b></label>
       <label class="chk"><input type="checkbox" id="oMet"> Metronome</label>
       <label class="chk"><input type="checkbox" id="oCount"> Count-in</label>
-      <label class="chk"><input type="checkbox" id="oSound"> Strum sound</label>
-      <label class="chk" title="A short sung &quot;ta&quot; on every dot and placed word"><input type="checkbox" id="oVoice"> Voice (ta)</label>
+      <span class="vol"><label class="chk"><input type="checkbox" id="oSound"> Strum sound</label><input type="range" id="vStrum" min="0" max="200" step="5" title="Strum volume (middle = normal)"></span>
+      <span class="vol"><label class="chk" title="A short sung &quot;ta&quot; on every dot and placed word"><input type="checkbox" id="oVoice"> Voice (ta)</label><input type="range" id="vVoice" min="0" max="200" step="5" title="Voice volume (middle = normal)"></span>
       <label class="chk"><input type="checkbox" id="oHold"> Hold shading</label>
       <label class="chk" title="Show the e and a columns. They show by themselves when the song uses them; tick this to add 16ths to a song that has none."><input type="checkbox" id="oSix"> 16ths (e, a)</label>
       <button id="tap" title="Plays the part; press Space on every syllable as it's sung">🎤 Tap words</button>
@@ -234,8 +237,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=50"></script>
-<script src="guitar.js?v=50"></script>
-<script src="app.js?v=50"></script>
+<script src="syllables.js?v=51"></script>
+<script src="guitar.js?v=51"></script>
+<script src="app.js?v=51"></script>
 </body>
 </html>

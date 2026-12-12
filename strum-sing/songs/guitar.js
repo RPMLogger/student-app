@@ -80,13 +80,23 @@ window.Guitar = (() => {
 
   /* ---------- sound ---------- */
   let ctx, master, ringing = [], noiseBuf;
+  const level = { strum: 1, voice: 1 }, bus = {};      // 1 = normal loudness; set by the volume sliders
+  let taNoise;
+  function vol(k, v) {
+    level[k] = v;
+    if (bus[k]) bus[k].gain.setTargetAtTime(v, ctx.currentTime, 0.015);
+  }
   const bufCache = {};
   function audio() {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const comp = ctx.createDynamicsCompressor();
-      master = ctx.createGain(); master.gain.value = 0.7;
-      master.connect(comp).connect(ctx.destination);
+      // soft ceiling: untouched below 0.7, rounded off above it, so full volume doesn't crackle
+      const pre = ctx.createGain(), lim = ctx.createWaveShaper(), curve = new Float32Array(8193);
+      for (let i = 0; i < 8193; i++) { const x = (i / 4096 - 1) * 4, v = Math.abs(x); curve[i] = v <= 0.7 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh((v - 0.7) / 0.28)); }
+      pre.gain.value = 0.25; lim.curve = curve; pre.connect(lim).connect(ctx.destination);
+      for (const k in level) { bus[k] = ctx.createGain(); bus[k].gain.value = level[k]; bus[k].connect(pre); }
+      const chain = out => { const g = ctx.createGain(); g.gain.value = 0.7; g.connect(ctx.createDynamicsCompressor()).connect(out); return g; };
+      master = chain(bus.strum); taNoise = chain(bus.voice);      // volume comes after the compressor, or it would undo it
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -112,7 +122,7 @@ window.Guitar = (() => {
     ringing.forEach(g => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, soft ? 0.07 : 0.025); });
     ringing = [];
   }
-  function noise(t, vol, freq) {                       // chuck / muted brush
+  function noise(t, vol, freq, out) {                  // chuck / muted brush
     if (!noiseBuf) {
       noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.08), ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
@@ -121,7 +131,7 @@ window.Guitar = (() => {
     const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 0.9;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-    src.connect(bp).connect(g).connect(master); src.start(t); src.stop(t + 0.08);
+    src.connect(bp).connect(g).connect(out || master); src.start(t); src.stop(t + 0.08);
   }
   function strum(t, chord, kind, shift, accent) {
     audio();
@@ -160,10 +170,10 @@ window.Guitar = (() => {
     f2.type = 'bandpass'; f2.frequency.value = 1250; f2.Q.value = 4;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
-    o.connect(f1).connect(g); o.connect(f2).connect(g); g.connect(ctx.destination);
+    o.connect(f1).connect(g); o.connect(f2).connect(g); g.connect(bus.voice);
     o.start(t); o.stop(t + 0.2);
-    noise(t, 0.1, 3500);
+    noise(t, 0.1, 3500, taNoise);
   }
   const now = () => (ctx ? ctx.currentTime : 0);
-  return { shape, audio, strum, click, ta, damp, now };
+  return { shape, audio, strum, click, ta, damp, now, vol };
 })();

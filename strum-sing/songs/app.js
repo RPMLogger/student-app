@@ -38,7 +38,7 @@
 
   /* ---------- state ---------- */
   const store = JSON.parse(localStorage.getItem(KEY) || 'null') || { songs: {}, order: [], cur: null };
-  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true },
+  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vVoice: 100 },
     JSON.parse(localStorage.getItem(UIKEY) || '{}'));
   ui.sel = null; ui.from = 'all'; ui.mark = null;
   let song;
@@ -786,6 +786,19 @@
   [['oLoop', 'loop'], ['oMet', 'met'], ['oCount', 'countIn'], ['oSound', 'sound'], ['oVoice', 'voice'], ['oHold', 'hold']].forEach(([id, k]) => {
     $(id).checked = ui[k];
     $(id).addEventListener('change', e => { ui[k] = e.target.checked; saveUi(); e.target.blur(); if (k === 'hold') document.body.classList.toggle('nohold', !ui.hold); });
+  });
+
+  // volume sliders: 100 = normal. Stopped → letting go plays one sample
+  [['vStrum', 'strum', 'oSound'], ['vVoice', 'voice', 'oVoice']].forEach(([id, bus, box]) => {
+    const r = $(id), lock = () => { r.disabled = !$(box).checked; };
+    r.value = ui[id]; Guitar.vol(bus, ui[id] / 100); lock();
+    $(box).addEventListener('change', lock);
+    r.addEventListener('input', () => { ui[id] = +r.value; Guitar.vol(bus, ui[id] / 100); });
+    r.addEventListener('change', () => {
+      saveUi(); r.blur(); if (playing) return;
+      const t = Guitar.audio().currentTime + 0.05;
+      if (bus === 'strum') Guitar.strum(t, firstChord(), 'D', shift()); else Guitar.ta(t);
+    });
   });
 
   $('oSix').addEventListener('change', e => { snap(); song.six = e.target.checked; e.target.blur(); save(); renderPattern(); renderPaper(); });
