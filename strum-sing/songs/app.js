@@ -195,7 +195,6 @@
     return out.length ? out : null;
   }
   const hasMel = () => song.sections.some(s => s.dotPitch && Object.keys(s.dotPitch).length);
-  const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
   const dotsOf = (sec, S) => (sec.dots || []).filter(d => d >= 0 && d < S).sort((a, b) => a - b);
   function placeSec(sec) {
     const S = sec.nbars * SPB(), lines = linesOf(sec), L = lines.length, byLine = [], syl = [];
@@ -466,8 +465,12 @@
         const g = base + p, ns = T.melAt[g]; if (!ns) continue;
         ns.forEach((n, j) => {
           const x = (T.li[g] + n.off) * PX, w = Math.max(4, n.dur * PX - 2), y = mel.top + (mel.hi - n.m) * mel.row;
-          const lab = n.dur * PX >= 24 ? `<i>${NAMES[n.m % 12]}</i>` : '';
-          h += `<div class="rl-note"${j ? '' : ` data-l="${T.li[g]}"`} style="left:${x}px;top:${y}px;width:${w}px">${lab}</div>`;
+          if (j) {                                        // same syllable, next note: a slide line from the last one, no new word
+            const p0 = ns[j - 1], x0 = (T.li[g] + p0.off + p0.dur) * PX - 6, y0 = mel.top + (mel.hi - p0.m) * mel.row + 4;
+            const dx = x + 4 - x0, dy = y + 4 - y0, len = Math.hypot(dx, dy);
+            h += `<div class="rl-slide" style="left:${x0}px;top:${y0 - 1}px;width:${len}px;transform:rotate(${Math.atan2(dy, dx)}rad)"></div>`;
+          }
+          h += `<div class="rl-note"${j ? '' : ` data-l="${T.li[g]}"`} style="left:${x}px;top:${y}px;width:${w}px"></div>`;
         });
       }
       P.syl.forEach(s => {
@@ -860,7 +863,7 @@
         if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0);
         if (ui.voice && T.voiceAt.has(g)) {
           const mel = ui.melody && T.melAt[g];
-          if (mel) mel.forEach(n => Guitar.sing(t + n.off * sx, n.m + shift(), n.dur * sx)); else Guitar.ta(t);
+          if (mel) Guitar.sing(t, mel.map(n => ({ at: n.off * sx, m: n.m + shift(), d: n.dur * sx }))); else Guitar.ta(t);
         }
         k++;
       }

@@ -178,9 +178,8 @@
   body.nohold .rl-hold { display:none; }
   #melBox[hidden] { display:none; }
   .rl-note { height:8px; border-radius:4px; background:var(--accent); opacity:.8; }
-  .rl-note i { position:absolute; left:1px; top:-12px; font:600 10px/1 -apple-system,Helvetica,Arial,sans-serif; font-style:normal; color:#777; }
+  .rl-slide { height:3px; background:var(--accent); opacity:.55; transform-origin:0 50%; border-radius:2px; }
   .rl-note.now { opacity:1; background:#b8322a; box-shadow:0 0 0 2px rgba(184,50,42,.25); }
-  .rl-note.now i { color:#b8322a; }
   .rl-dot { width:11px; height:11px; margin:5px 0 0 4px; border-radius:50%; background:var(--accent); }
   .rl-st.now, .rl-w.now { color:var(--accent); }
   .rl-bar { bottom:0; width:2px; background:var(--ink); z-index:1; }
@@ -221,7 +220,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">57</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">58</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -304,8 +303,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=57"></script>
-<script src="guitar.js?v=57"></script>
-<script src="app.js?v=57"></script>
+<script src="syllables.js?v=58"></script>
+<script src="guitar.js?v=58"></script>
+<script src="app.js?v=58"></script>
 </body>
 </html>
