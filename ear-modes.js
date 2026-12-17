@@ -47,14 +47,19 @@ function rootFor(m,midi){ const ds=m.labels.map((_,i)=>num(m,i,false)).concat(m.
 /* ---------- shared: direction, controls ---------- */
 let dir=store.get("dir","both"); if(!["up","down","both"].includes(dir)) dir="both";
 const DIR_WORDS={up:"up",down:"down",both:"up and down"};
+let gap=store.get("gap",1); if(![0,1,2,3,4].includes(gap)) gap=1;   // Up & down: rest before coming back down (like Sequences)
 const st=RPMRoll.controls($("mdCtl"),{bpm:80,onChange:k=>{ if(k==="sub"){ pStop(); if(q&&q.revealed) qDraw(); } }});
-function drawDir(){ $("mdDir").innerHTML=[["up","Up ↑"],["down","Down ↓"],["both","Up & down ↕"]]
+function drawDir(){ if($("mdGapRow")) drawGap(); $("mdDir").innerHTML=[["up","Up ↑"],["down","Down ↓"],["both","Up & down ↕"]]
   .map(([v,l])=>`<button data-v="${v}" aria-pressed="${v===dir}">${l}</button>`).join(""); }
 $("mdDir").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; dir=b.dataset.v; store.set("dir",dir); drawDir(); pStop(); qReset(); });
-/* the notes in order on the line; Up & down repeats the top note after one note's rest */
+function drawGap(){ $("mdGapRow").hidden=dir!=="both";
+  $("mdGap").innerHTML=[["0","None"],["1","1"],["2","2"],["3","3"],["4","4"]]
+  .map(([v,l])=>`<button data-v="${v}" aria-pressed="${+v===gap}">${l}</button>`).join(""); }
+$("mdGap").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; gap=+b.dataset.v; store.set("gap",gap); drawGap(); pStop(); if(q&&q.revealed&&!qRoll.busy()) qDraw(); });
+/* the notes in order on the line; Up & down repeats the top note after "gap" notes of rest (0 = straight on) */
 function lineItems(m,rootMidi,d,hidden){
   const rt=rootFor(m,rootMidi), n=m.labels.length, up=[...Array(n).keys()], sub=st.sub;
-  const order=d==="up"?up.map(i=>[i,false]):d==="down"?up.slice().reverse().map(i=>[i,true]):[...up.map(i=>[i,false]),null,...up.slice().reverse().map(i=>[i,true])];
+  const order=d==="up"?up.map(i=>[i,false]):d==="down"?up.slice().reverse().map(i=>[i,true]):[...up.map(i=>[i,false]),...Array(gap).fill(null),...up.slice().reverse().map(i=>[i,true])];
   const items=[], rests=[]; let b=0;
   order.forEach(o=>{ if(!o){ rests.push(b); b+=1/sub; return; } const [i,dn]=o;
     items.push({b,m:[rootMidi+m.steps[i]],html:LB.html(LB.parts(num(m,i,dn),rt)),cls:m.chars.includes(i)?"char":"",hidden}); b+=1/sub; });
@@ -131,5 +136,5 @@ $("mdQAgain").addEventListener("click",()=>{ if(q){ qDraw(); qRoll.play(st); } }
 LB.mount($("mdLabels")); LB.onChange(()=>{ if(!pRoll.busy()) pStop(); if(q&&q.revealed&&!qRoll.busy()) qDraw(); });
 document.querySelectorAll("[data-back]").forEach(b=>b.addEventListener("click",()=>{ pRoll.stop(); qRoll.stop(); }));
 document.querySelector('[data-ex="exModes"]').addEventListener("click",()=>requestAnimationFrame(()=>{ if(!pRoll.busy()) pStop(); }));
-drawDir(); drawModes(); drawPool(); qReset(); pStop();
+drawDir(); drawGap(); drawModes(); drawPool(); qReset(); pStop();
 })();

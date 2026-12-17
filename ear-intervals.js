@@ -30,7 +30,7 @@ function load(){
   return loading;
 }
 function play(m,t,vol,dur){                                    // vol (default 1) and dur (default 1.3 s) for softer, shorter backing chords
-  const v=vol==null?1:vol, d=dur==null?1.3:dur; let src=m; while(!samples[src]&&src>S_LO) src--;              // nearest sample at or below, pitched up
+  const v=vol==null?1:vol, d=dur==null?1.3:dur; let src=Math.max(m,S_LO); while(!samples[src]&&src>S_LO) src--;   // nearest sample at or below, pitched up (below the lowest: it, pitched down)
   const s=ctx.createBufferSource(), g=ctx.createGain();
   if(samples[src]){ s.buffer=samples[src]; s.playbackRate.value=Math.pow(2,(m-src)/12); }
   else{ const o=ctx.createOscillator(); o.frequency.value=440*Math.pow(2,(m-69)/12); o.connect(g); o.start(t); o.stop(t+1.4); g.gain.setValueAtTime(0.2,t); g.gain.setTargetAtTime(0,t+0.8,0.15); g.connect(out); return; }

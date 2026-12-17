@@ -54,7 +54,7 @@ function octave(midi,d,rt){ const x=letterOf(d,rt); return Math.floor((midi-(x?x
 /* stacked: first label big, the others smaller under it; inline: "do · 1 · C" */
 function html(p,opt){ opt=opt||{};
   const ls=on.map(k=>k==="let"&&opt.oct!=null?p.let+`<sub>${opt.oct}</sub>`:p[k]);
-  return `<span class="lbs">${ls.map(x=>`<span>${x}</span>`).join("")}</span>`; }
+  return `<span class="lbs${ls.length===1?" one":""}">${ls.map(x=>`<span>${x}</span>`).join("")}</span>`; }
 const inline=p=>on.map(k=>p[k]).join(" · ");
 /* interval of n half steps, up or down, as the degree of the second note when the first is do.
    Up: 1 ♭2 2 ♭3 3 4 ♯4 5 ♭6 6 ♭7 7 8.  Down (do falls to …): 7 ♭7 6 ♭6 5 ♭5 4 3 ♭3 2 ♭2 1. */

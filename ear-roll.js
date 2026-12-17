@@ -94,7 +94,7 @@ function create(el){
         if(e.end){ place(total); halt(); light(-1); cb.onEnd&&cb.onEnd(); return; }
         prev={t:e.t,b:items[e.k].b,k:e.k}; light(e.k); cb.onNote&&cb.onNote(e.k,items[e.k]); }
       const nb=prev.k+1<items.length?items[prev.k+1].b:total;    // glide toward the next note, never past it
-      place(Math.min(nb,prev.b+(now-prev.t)/beat()));
+      const pos=Math.min(nb,prev.b+(now-prev.t)/beat()); place(pos); cb.onFrame&&cb.onFrame(pos);   // onFrame(beat): for players that draw their own cursor
       raf=requestAnimationFrame(draw);
     }
   }
