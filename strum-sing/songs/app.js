@@ -96,32 +96,48 @@
     let t = sec.chords.trim().replace(/^\|/, '').replace(/\|\s*$/, '');
     return t === '' ? [] : t.split(/\||\n/);
   }
+  /* A short bar inside the song: start its chord cell with the time, e.g. "2/4 A7" or just "2/4" (same chord goes on).
+     Its data keeps the song's full bar length; the beats after the short bar's end are "dead": not played, not drawn. */
+  const METER = /^([1-9])\/4$/;
+  function cellToks(sec, b) { return (chordCells(sec)[b] || '').trim().split(/\s+/).filter(Boolean); }
+  function barBeats(sec, b) {
+    const m = (cellToks(sec, b)[0] || '').match(METER);
+    return m ? Math.min(+m[1], song.beats) : song.beats;
+  }
   function chordBars(sec) {
     const cells = chordCells(sec), out = [];
     for (let b = 0; b < sec.nbars; b++) {
-      const o = {}, tok = (cells[b] || '').trim().split(/\s+/).filter(Boolean), n = tok.length;
+      const o = {}, all = (cells[b] || '').trim().split(/\s+/).filter(Boolean);
+      const nb = METER.test(all[0] || '') ? Math.min(+all[0][0], song.beats) : song.beats;
+      const tok = METER.test(all[0] || '') ? all.slice(1) : all, n = tok.length;
       if (n === 1) { if (tok[0] !== '%' && tok[0] !== '.') o[0] = tok[0]; }
-      else if (n === 2) { if (tok[0] !== '.') o[0] = tok[0]; if (tok[1] !== '.') o[8] = tok[1]; }
-      else tok.forEach((c, k) => { if (k < song.beats && c !== '.' && c !== '%') o[k * 4] = c; });
+      else if (n === 2) { if (tok[0] !== '.') o[0] = tok[0]; if (tok[1] !== '.') o[Math.floor(nb / 2) * 4] = tok[1]; }
+      else tok.forEach((c, k) => { if (k < nb && c !== '.' && c !== '%') o[k * 4] = c; });
       out.push(o);
     }
     return out;
   }
   function timeline() {
-    const spb = SPB(), off = [], chordAt = [], strumAt = [], accAt = [], voiceAt = new Set();
+    const spb = SPB(), off = [], chordAt = [], strumAt = [], accAt = [], voiceAt = new Set(), dead = [], live = [], li = [];
     let tot = 0, cur = null;
     song.sections.forEach(sec => {
       ensureBars(sec); off.push(tot);
       const ch = chordBars(sec), S = sec.nbars * spb;
       dotsOf(sec, S).forEach(p => voiceAt.add(tot * spb + p));                         // sung notes …
       placeSec(sec).syl.forEach(s => { if (s.pos < S) voiceAt.add(tot * spb + s.pos); });   // … and placed words
-      for (let b = 0; b < sec.nbars; b++) for (let x = 0; x < spb; x++) {
-        if (ch[b][x]) cur = ch[b][x];
-        chordAt.push(cur); strumAt.push(sec.bars[b][x] || '-'); accAt.push(isAcc(sec, b, x));
+      for (let b = 0; b < sec.nbars; b++) {
+        const end = barBeats(sec, b) * 4;
+        for (let x = 0; x < spb; x++) {
+          if (ch[b][x]) cur = ch[b][x];
+          chordAt.push(cur); strumAt.push(sec.bars[b][x] || '-'); accAt.push(isAcc(sec, b, x));
+          const g = dead.length; li.push(live.length);       // li[g] = place of slot g among the played slots
+          dead.push(x >= end); if (x < end) live.push(g);
+        }
       }
       tot += sec.nbars;
     });
-    return { off, total: tot, chordAt, strumAt, accAt, voiceAt };
+    li.push(live.length);
+    return { off, total: tot, chordAt, strumAt, accAt, voiceAt, dead, live, li };
   }
   const shift = () => (+song.tune || 0) + (+song.capo || 0);
   const isAcc = (sec, b, x) => !!(sec.acc && (sec.acc[b] >> x & 1));      // accents: one bitmask per bar
@@ -330,7 +346,9 @@
       for (let b0 = 0; b0 < sec.nbars; b0 += per) {
         const bars = Array.from({ length: Math.min(per, sec.nbars - b0) }, (_, k) => b0 + k);
         const pad = '<div class="pad"></div>'.repeat((per - bars.length) * spb / st);
-        const cls = (k, x) => (x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : '') + (x === spb - st && k === bars.length - 1 ? ' end' : '');
+        const ends = bars.map(b => barBeats(sec, b) * 4);      // a short bar (2/4 …) ends early: the rest of its cells are greyed out
+        const cls = (k, x) => (x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : '') + (x === spb - st && k === bars.length - 1 ? ' end' : '') +
+          (x >= ends[k] ? ' dead' + (x === ends[k] ? ' dfirst' : '') : '');
         let r = b0 === 0 ? `<div class="sec">${esc(sec.name)}</div>` : '';
         r += `<div class="lab lab-ch">Chord</div>`;
         bars.forEach((b, k) => {
@@ -339,6 +357,7 @@
             let inner = '';
             const c = ch[b][x];
             if (c) { const up = x - last <= 3 && !lastUp; inner = `<span${up ? ' class="up"' : ''}>${esc(c)}</span>`; last = x; lastUp = up; }
+            if (x === 0 && ends[k] < spb) inner = `<b class="ts">${ends[k] / 4}/4</b>` + inner;
             r += `<div class="${cls(k, x)} r-ch">${inner}</div>`;
           }
         }); r += pad;
@@ -381,60 +400,62 @@
   /* ---------- render: the roll (one long strip that slides past a fixed line, like the Ear trainer and Reading) ----------
      Same song as the paper: section names, chords, counts, strums, words with a bar for how long each is held.
      x = slot × PX (PX = pixels per 16th, the Zoom slider). The strip moves; the red line stays put. */
-  let rollPos = 0, rollMap = {}, rollNow = [], rollLastG = -1;
+  let rollPos = 0, rollMap = {}, rollNow = [], rollLastG = -1, rollT = null;
   const rollPX = () => +ui.zoom || 28;
   const rollMarkX = () => Math.round(($('rollView').clientWidth || 800) * 0.28);
+  // the roll lays out only the slots that sound, so a short bar (2/4) is short here too: x = T.li[g] × PX
   function renderRoll() {
     if (ui.view !== 'roll') return;
-    const spb = SPB(), PX = rollPX(), T = timeline(), CT = counts(), total = T.total * spb;
+    const spb = SPB(), PX = rollPX(), T = rollT = timeline(), CT = counts(), X = g => T.li[g] * PX;
     const at = (x, y, cls, html, extra = '') => `<div class="${cls}" style="left:${x}px;top:${y}px${extra}">${html}</div>`;
     let h = '';
     song.sections.forEach((sec, si) => {
       const base = T.off[si] * spb, ch = chordBars(sec), P = placeSec(sec), S = sec.nbars * spb;
-      h += at(base * PX, 4, 'rl-sec', esc(sec.name));
+      h += at(X(base), 4, 'rl-sec', esc(sec.name));
       for (let b = 0; b < sec.nbars; b++) {
-        const g0 = base + b * spb, keys = Object.keys(ch[b]).map(Number);
-        if (!keys.includes(0) && T.chordAt[g0]) h += at(g0 * PX, 26, 'rl-ch rep', esc(T.chordAt[g0]));   // same chord goes on: shown grey
-        keys.forEach(x => h += at((g0 + x) * PX, 26, 'rl-ch', esc(ch[b][x])));
-        for (let x = 0; x < spb; x += GR) {
+        const g0 = base + b * spb, keys = Object.keys(ch[b]).map(Number), end = barBeats(sec, b) * 4;
+        h += at(X(g0), 0, 'rl-bar', '');
+        for (let x = 4; x < end; x += 4) h += at(X(g0 + x), 0, 'rl-beat', '');
+        if (end < spb) h += at(X(g0) + 6, 44, 'rl-ts', `${end / 4}/4`);
+        if (!keys.includes(0) && T.chordAt[g0]) h += at(X(g0), 26, 'rl-ch rep', esc(T.chordAt[g0]));   // same chord goes on: shown grey
+        keys.forEach(x => h += at(X(g0 + x), 26, 'rl-ch', esc(ch[b][x])));
+        for (let x = 0; x < end; x += GR) {
           const g = g0 + x, c = sec.bars[b][x];
-          h += at(g * PX, 62, 'rl-ct' + (x % 4 ? '' : ' b1'), CT[x]);
-          if (c !== '-') h += `<div class="rl-st${c === 'B' ? ' bs' : ''}" data-g="${g}" style="left:${g * PX}px;top:80px">${strumHtml(c, isAcc(sec, b, x))}</div>`;
+          h += at(X(g), 62, 'rl-ct' + (x % 4 ? '' : ' b1'), CT[x]);
+          if (c !== '-') h += `<div class="rl-st${c === 'B' ? ' bs' : ''}" data-l="${T.li[g]}" style="left:${X(g)}px;top:80px">${strumHtml(c, isAcc(sec, b, x))}</div>`;
         }
       }
       const lastEnd = [-1e9, -1e9], taken = new Set();
       P.syl.forEach(s => {
         if (s.pos >= S) return;
-        const g = base + s.pos, x = g * PX, w = s.t.length * 9 + 8;
+        const g = base + s.pos, x = X(g), w = s.t.length * 9 + 8;
         const row = x >= lastEnd[0] ? 0 : x >= lastEnd[1] ? 1 : 0;      // too close to the last word: drop to the second row
         lastEnd[row] = x + w; taken.add(s.pos);
-        h += `<div class="rl-w${s.auto ? ' auto' : ''}${row ? ' r2' : ''}" data-g="${g}" style="left:${x}px">${esc(s.t)}</div>`;
-        h += at(x, 172, 'rl-hold', '', `;width:${Math.max(4, s.eff * PX - 3)}px`);
+        h += `<div class="rl-w${s.auto ? ' auto' : ''}${row ? ' r2' : ''}" data-l="${T.li[g]}" style="left:${x}px">${esc(s.t)}</div>`;
+        h += at(x, 172, 'rl-hold', '', `;width:${Math.max(4, X(Math.min(g + s.eff, base + S)) - x - 3)}px`);
       });
-      dotsOf(sec, S).forEach(p => { if (!taken.has(p)) h += at((base + p) * PX, 132, 'rl-dot', ''); });
+      dotsOf(sec, S).forEach(p => { if (!taken.has(p)) h += at(X(base + p), 132, 'rl-dot', ''); });
     });
-    const bg = `repeating-linear-gradient(90deg,#1c1c1c 0 2px,transparent 2px ${spb * PX}px),` +
-      `repeating-linear-gradient(90deg,#c9c9c9 0 1px,transparent 1px ${4 * PX}px)`;
+    h += at(T.live.length * PX, 0, 'rl-bar', '');
     $('rollStrip').innerHTML = h;
-    $('rollStrip').style.width = total * PX + 'px';
-    $('rollStrip').style.backgroundImage = bg;
+    $('rollStrip').style.width = T.live.length * PX + 'px';
     $('rollTitle').textContent = song.title || 'Untitled';
     $('rollMeta').innerHTML = metaText();
     rollMap = {}; rollNow = []; rollLastG = -1;
-    $('rollStrip').querySelectorAll('[data-g]').forEach(e => (rollMap[e.dataset.g] = rollMap[e.dataset.g] || []).push(e));
-    if (rollPos > total) rollPos = 0;
+    $('rollStrip').querySelectorAll('[data-l]').forEach(e => (rollMap[e.dataset.l] = rollMap[e.dataset.l] || []).push(e));
+    if (rollPos > T.live.length) rollPos = 0;
     rollAt(rollPos);
   }
-  function rollAt(pos) {                     // pos in 16ths, may be fractional (smooth) or negative (count-in)
+  function rollAt(pos) {                     // pos = place among the played 16ths; fractional (smooth) or negative (count-in)
     rollPos = pos;
     const mx = rollMarkX();
     $('rollMark').style.left = mx + 'px';
     $('rollStrip').style.transform = `translate3d(${mx - pos * rollPX()}px,0,0)`;
-    const g = Math.floor(pos);
-    if (g === rollLastG) return;
-    rollLastG = g;
+    const l = Math.floor(pos);
+    if (l === rollLastG) return;
+    rollLastG = l;
     rollNow.forEach(e => e.classList.remove('now'));
-    rollNow = playing ? (rollMap[g] || []).filter(e => !e.classList.contains('rl-ct')) : [];
+    rollNow = playing ? (rollMap[l] || []) : [];
     rollNow.forEach(e => e.classList.add('now'));
   }
   function setView(v) {
@@ -460,14 +481,15 @@
     });
     vw.addEventListener('pointerup', e => {
       const d = drag; drag = null; if (!d || d.moved) return;
-      const total = timeline().total * SPB(), a = Math.max(0, Math.min(total - 4, Math.floor(slotAt(e.clientX) / 4) * 4));
+      const T = timeline(), total = T.total * SPB(), l = Math.max(0, Math.min(T.live.length - 1, Math.floor(slotAt(e.clientX))));
+      const g = T.live[l], a = g - g % 4;                 // from the start of that beat
       ui.mark = null; markPaint(); playSlots(a, total - a, ui.loop);
     });
     vw.addEventListener('wheel', e => {
       if (playing) return;
       e.preventDefault();
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      rollAt(Math.max(0, Math.min(timeline().total * SPB(), rollPos + d / rollPX())));
+      rollAt(Math.max(0, Math.min((rollT || timeline()).live.length, rollPos + d / rollPX())));
     }, { passive: false });
   })();
   function renderAll() {
@@ -772,11 +794,14 @@
   function playSlots(from, len, loop) {
     stop();
     const A = Guitar.audio(), T = timeline(), spb = SPB(), sx = 60 / song.tempo / 4;
+    const seq = [];                                        // the slots that sound, in order (a short bar's dead beats are skipped)
+    for (let g = from; g < from + len; g++) if (!T.dead[g]) seq.push(g);
+    len = seq.length;
     if (len <= 0) return;
     const t0 = A.currentTime + 0.2 + (ui.countIn ? spb * sx : 0);
     if (ui.countIn) for (let k = 0; k < song.beats; k++) Guitar.click(t0 - spb * sx + k * 4 * sx, k === 0);
     let k = 0;
-    playing = true; P0 = { t0, sx, from, len };
+    playing = true; P0 = { t0, sx, from, len, seq };
     $('play').textContent = '■ Stop'; $('play').classList.add('on');
     function sched() {
       while (t0 + k * sx < A.currentTime + 0.12) {
@@ -785,7 +810,7 @@
           setTimeout(() => { if (playing) stop(); }, Math.max(0, (t0 + k * sx - A.currentTime) * 1000) + 500);
           return;
         }
-        const g = from + (k % len), t = t0 + k * sx, x = g % spb, c = T.strumAt[g];
+        const g = seq[k % len], t = t0 + k * sx, x = g % spb, c = T.strumAt[g];
         if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
         if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0);
         if (ui.voice && T.voiceAt.has(g)) Guitar.ta(t);
@@ -799,10 +824,10 @@
       let el = (A.currentTime - t0) / sx;
       if (el >= 0) {
         if (loop) el %= len;
-        const g = from + Math.min(Math.floor(el), len - 1);
+        const g = seq[Math.min(Math.floor(el), len - 1)];
         if (g !== lastG) { lastG = g; setNow(g); }
       }
-      if (ui.view === 'roll') rollAt(from + Math.min(el, len));     // smooth, and slides in during the count-in
+      if (ui.view === 'roll') rollAt(T.li[from] + Math.min(el, len));   // smooth, and slides in during the count-in
       raf = requestAnimationFrame(frame);
     })();
   }
@@ -938,7 +963,7 @@
     const it0 = tap.list[tap.k]; if (!it0 || !P0) return;
     const el = (Guitar.now() - P0.t0) / P0.sx;
     if (el < -2) return;                                 // still counting in
-    const g = P0.from + Math.max(0, Math.round(el / GR) * GR), { T, spb } = tap;
+    const g = P0.seq[Math.min(P0.len - 1, Math.max(0, Math.round(el / GR) * GR))], { T, spb } = tap;
     let s = T.off.findIndex((o, x) => g >= o * spb && g < (o + song.sections[x].nbars) * spb);
     if (s < 0) s = song.sections.length - 1;
     let it = it0;
@@ -950,7 +975,7 @@
     for (let q = it.j + 1; q < n; q++) if (e.pos[q] <= e.pos[q - 1]) e.pos[q] = Math.min(S - GR, e.pos[q - 1] + GR);
     tap.k++;
     save(); renderPaper(); tapInfo();
-    if (P0) { const cur = Math.floor((Guitar.now() - P0.t0) / P0.sx); if (cur >= 0) setNow(P0.from + cur); }
+    if (P0) { const cur = Math.floor((Guitar.now() - P0.t0) / P0.sx); if (cur >= 0) setNow(P0.seq[Math.min(cur, P0.len - 1)]); }
   }
   $('tap').addEventListener('click', e => { e.currentTarget.blur(); if (ui.view === 'roll') setView('sheet'); startTap(); });   // tapping places words on the sheet
 

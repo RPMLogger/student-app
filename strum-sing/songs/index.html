@@ -178,6 +178,14 @@
   body.nohold .rl-hold { display:none; }
   .rl-dot { width:11px; height:11px; margin:5px 0 0 4px; border-radius:50%; background:var(--accent); }
   .rl-st.now, .rl-w.now { color:var(--accent); }
+  .rl-bar { bottom:0; width:2px; background:var(--ink); z-index:1; }
+  .rl-beat { bottom:0; width:1px; background:#d4d4d4; }
+  .rl-ts { font:700 12px/1 -apple-system,Helvetica,Arial,sans-serif; color:var(--ink); }
+  /* a short bar (2/4 …) inside a 4/4 song: its missing beats are greyed out and can't be clicked */
+  .line > .dead { background:repeating-linear-gradient(135deg,#f1f0ed 0 4px,#fff 4px 8px) !important; border-left-color:transparent; pointer-events:none; }
+  .line > .dead, .line > .dead > * { color:transparent !important; } .line > .dead > * { display:none; }
+  .line > .dead.dfirst { border-left:2px solid var(--ink); }
+  .r-ch .ts { position:absolute; left:3px; top:1px; font:700 10px/1 -apple-system,Helvetica,Arial,sans-serif; color:var(--ink); }
   .roll-hint { font-size:11px; color:#999; padding:10px 28px 0; }
 
   @page { size: letter landscape; margin: 0.35in 0.4in; }
@@ -208,7 +216,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">55</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">56</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -290,8 +298,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=55"></script>
-<script src="guitar.js?v=55"></script>
-<script src="app.js?v=55"></script>
+<script src="syllables.js?v=56"></script>
+<script src="guitar.js?v=56"></script>
+<script src="app.js?v=56"></script>
 </body>
 </html>
