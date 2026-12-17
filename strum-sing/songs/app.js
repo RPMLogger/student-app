@@ -305,24 +305,29 @@
     if (+song.capo) bits.push('capo ' + song.capo);
     return bits.filter(Boolean).map(esc).join(' · ');
   }
+  let printing = false;                     // set around window.print(): print uses wider lines
   function renderPaper() {
     const spb = SPB(), CT = counts(), T = timeline(), need = needs16(), st = GR = need || song.six ? 1 : 2;
+    const per = printing && st === 2 ? 4 : 2;  // bars per line: 4 on paper (8th grid fits), 2 on screen
     $('oSix').checked = st === 1; $('oSix').disabled = need;
+    const legend = `<div class="legend">↓ down · ↑ up · long arrow = accent (play it louder) · small ↓b = bass note / low strings · × chuck (muted) · shading = syllable held · ● = a sung note still waiting for its syllable</div>`;
     let h = `<h1>${esc(song.title || 'Untitled')}</h1><div class="meta">${metaText()}</div>`;
+    if (printing) h += legend;                  // on paper the key goes under the title, not alone on a last page
     if (!song.sections.length) h += `<div class="empty">Add a section on the left.</div>`;
     song.sections.forEach((sec, si) => {
+      h += '<div class="secw">';               // one box per section, so printing keeps it on one page
       const ch = chordBars(sec), P = placeSec(sec), S = sec.nbars * spb, base = T.off[si] * spb;
       const sylAt = {}, hold = new Uint8Array(S), dotSet = new Set(dotsOf(sec, S));
       P.syl.forEach((s, q) => {
         if (s.pos >= S) return;
         const nx = P.syl[q + 1], gap = nx && nx.i === s.i ? nx.pos - s.pos : 9;
-        s.tight = (gap <= 1 && s.t.length > 3) || (gap <= 2 && s.t.length > 6);
+        s.tight = (gap <= 1 && s.t.length > 3) || (gap <= 2 && s.t.length > (per === 4 ? 4 : 6));   // paper lines are narrower
         (sylAt[s.pos] = sylAt[s.pos] || []).push(s);
         for (let x = s.pos; x < Math.min(S, s.pos + s.eff); x++) hold[x] = 1;
       });
-      for (let b0 = 0; b0 < sec.nbars; b0 += 2) {
-        const bars = b0 + 1 < sec.nbars ? [b0, b0 + 1] : [b0];
-        const pad = bars.length === 1 ? '<div class="pad"></div>'.repeat(spb / st) : '';
+      for (let b0 = 0; b0 < sec.nbars; b0 += per) {
+        const bars = Array.from({ length: Math.min(per, sec.nbars - b0) }, (_, k) => b0 + k);
+        const pad = '<div class="pad"></div>'.repeat((per - bars.length) * spb / st);
         const cls = (k, x) => (x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : '') + (x === spb - st && k === bars.length - 1 ? ' end' : '');
         let r = b0 === 0 ? `<div class="sec">${esc(sec.name)}</div>` : '';
         r += `<div class="lab lab-ch">Chord</div>`;
@@ -356,10 +361,11 @@
             r += `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
           }
         }); r += pad;
-        h += `<div class="line" style="grid-template-columns:44px repeat(${2 * spb / st},minmax(0,1fr))">${r}</div>`;
+        h += `<div class="line" style="grid-template-columns:44px repeat(${per * spb / st},minmax(0,1fr))">${r}</div>`;
       }
+      h += '</div>';
     });
-    h += `<div class="legend">↓ down · ↑ up · long arrow = accent (play it louder) · small ↓b = bass note / low strings · × chuck (muted) · shading = syllable held · ● = a sung note still waiting for its syllable</div>`;
+    if (!printing) h += legend;
     $('paper').innerHTML = h;
     nowMap = {}; nowEls = [];
     $('paper').querySelectorAll('[data-g]').forEach(e => (nowMap[e.dataset.g] = nowMap[e.dataset.g] || []).push(e));
@@ -868,7 +874,13 @@
     }
   });
   $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
-  $('print').addEventListener('click', () => { stop(); const s = ui.sel; ui.sel = null; renderPaper(); window.print(); ui.sel = s; renderPaper(); });
+  // Print with 4 bars a line; beforeprint/afterprint also catch ⌘P and the browser's own Print menu.
+  let selBeforePrint = null;
+  function enterPrint() { if (printing) return; printing = true; selBeforePrint = ui.sel; ui.sel = null; renderPaper(); }
+  function leavePrint() { if (!printing) return; printing = false; ui.sel = selBeforePrint; renderPaper(); }
+  window.addEventListener('beforeprint', enterPrint);
+  window.addEventListener('afterprint', leavePrint);
+  $('print').addEventListener('click', () => { stop(); enterPrint(); window.print(); leavePrint(); });
 
   renderAll();
   window.StrumSing = { get song() { return song; }, placeSec, timeline, store };   // for checking in the console
