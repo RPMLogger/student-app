@@ -38,7 +38,7 @@
 
   /* ---------- state ---------- */
   const store = JSON.parse(localStorage.getItem(KEY) || 'null') || { songs: {}, order: [], cur: null };
-  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vVoice: 100 },
+  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vVoice: 100, view: 'sheet', zoom: 28 },
     JSON.parse(localStorage.getItem(UIKEY) || '{}'));
   ui.sel = null; ui.from = 'all'; ui.mark = null;
   let song;
@@ -373,9 +373,103 @@
     $('paper').querySelectorAll('[data-g]').forEach(e => (nowMap[e.dataset.g] = nowMap[e.dataset.g] || []).push(e));
     document.querySelectorAll('.sc').forEach(c => c.classList.toggle('on', !!ui.sel && +c.dataset.i === ui.sel.s));
     markPaint();
+    renderRoll();
   }
   let rq = 0;
   function paperSoon() { cancelAnimationFrame(rq); rq = requestAnimationFrame(renderPaper); }
+
+  /* ---------- render: the roll (one long strip that slides past a fixed line, like the Ear trainer and Reading) ----------
+     Same song as the paper: section names, chords, counts, strums, words with a bar for how long each is held.
+     x = slot × PX (PX = pixels per 16th, the Zoom slider). The strip moves; the red line stays put. */
+  let rollPos = 0, rollMap = {}, rollNow = [], rollLastG = -1;
+  const rollPX = () => +ui.zoom || 28;
+  const rollMarkX = () => Math.round(($('rollView').clientWidth || 800) * 0.28);
+  function renderRoll() {
+    if (ui.view !== 'roll') return;
+    const spb = SPB(), PX = rollPX(), T = timeline(), CT = counts(), total = T.total * spb;
+    const at = (x, y, cls, html, extra = '') => `<div class="${cls}" style="left:${x}px;top:${y}px${extra}">${html}</div>`;
+    let h = '';
+    song.sections.forEach((sec, si) => {
+      const base = T.off[si] * spb, ch = chordBars(sec), P = placeSec(sec), S = sec.nbars * spb;
+      h += at(base * PX, 4, 'rl-sec', esc(sec.name));
+      for (let b = 0; b < sec.nbars; b++) {
+        const g0 = base + b * spb, keys = Object.keys(ch[b]).map(Number);
+        if (!keys.includes(0) && T.chordAt[g0]) h += at(g0 * PX, 26, 'rl-ch rep', esc(T.chordAt[g0]));   // same chord goes on: shown grey
+        keys.forEach(x => h += at((g0 + x) * PX, 26, 'rl-ch', esc(ch[b][x])));
+        for (let x = 0; x < spb; x += GR) {
+          const g = g0 + x, c = sec.bars[b][x];
+          h += at(g * PX, 62, 'rl-ct' + (x % 4 ? '' : ' b1'), CT[x]);
+          if (c !== '-') h += `<div class="rl-st${c === 'B' ? ' bs' : ''}" data-g="${g}" style="left:${g * PX}px;top:80px">${strumHtml(c, isAcc(sec, b, x))}</div>`;
+        }
+      }
+      const lastEnd = [-1e9, -1e9], taken = new Set();
+      P.syl.forEach(s => {
+        if (s.pos >= S) return;
+        const g = base + s.pos, x = g * PX, w = s.t.length * 9 + 8;
+        const row = x >= lastEnd[0] ? 0 : x >= lastEnd[1] ? 1 : 0;      // too close to the last word: drop to the second row
+        lastEnd[row] = x + w; taken.add(s.pos);
+        h += `<div class="rl-w${s.auto ? ' auto' : ''}${row ? ' r2' : ''}" data-g="${g}" style="left:${x}px">${esc(s.t)}</div>`;
+        h += at(x, 172, 'rl-hold', '', `;width:${Math.max(4, s.eff * PX - 3)}px`);
+      });
+      dotsOf(sec, S).forEach(p => { if (!taken.has(p)) h += at((base + p) * PX, 132, 'rl-dot', ''); });
+    });
+    const bg = `repeating-linear-gradient(90deg,#1c1c1c 0 2px,transparent 2px ${spb * PX}px),` +
+      `repeating-linear-gradient(90deg,#c9c9c9 0 1px,transparent 1px ${4 * PX}px)`;
+    $('rollStrip').innerHTML = h;
+    $('rollStrip').style.width = total * PX + 'px';
+    $('rollStrip').style.backgroundImage = bg;
+    $('rollTitle').textContent = song.title || 'Untitled';
+    $('rollMeta').innerHTML = metaText();
+    rollMap = {}; rollNow = []; rollLastG = -1;
+    $('rollStrip').querySelectorAll('[data-g]').forEach(e => (rollMap[e.dataset.g] = rollMap[e.dataset.g] || []).push(e));
+    if (rollPos > total) rollPos = 0;
+    rollAt(rollPos);
+  }
+  function rollAt(pos) {                     // pos in 16ths, may be fractional (smooth) or negative (count-in)
+    rollPos = pos;
+    const mx = rollMarkX();
+    $('rollMark').style.left = mx + 'px';
+    $('rollStrip').style.transform = `translate3d(${mx - pos * rollPX()}px,0,0)`;
+    const g = Math.floor(pos);
+    if (g === rollLastG) return;
+    rollLastG = g;
+    rollNow.forEach(e => e.classList.remove('now'));
+    rollNow = playing ? (rollMap[g] || []).filter(e => !e.classList.contains('rl-ct')) : [];
+    rollNow.forEach(e => e.classList.add('now'));
+  }
+  function setView(v) {
+    ui.view = v; saveUi();
+    document.body.classList.toggle('roll', v === 'roll');
+    $('vSheet').classList.toggle('on', v === 'sheet'); $('vRoll').classList.toggle('on', v === 'roll');
+    $('rZoom').value = rollPX();
+    if (v === 'roll') renderRoll();
+  }
+  $('vSheet').addEventListener('click', e => { e.currentTarget.blur(); setView('sheet'); });
+  $('vRoll').addEventListener('click', e => { e.currentTarget.blur(); setView('roll'); });
+  $('rZoom').addEventListener('input', e => { ui.zoom = +e.target.value; saveUi(); renderRoll(); });
+  $('rZoom').addEventListener('change', e => e.target.blur());
+  window.addEventListener('resize', () => { if (ui.view === 'roll') rollAt(rollPos); });
+  (() => {                                   // drag or scroll the roll by hand; a click plays from that beat
+    const vw = $('rollView'); let drag = null;
+    const slotAt = cx => (cx - vw.getBoundingClientRect().left - rollMarkX()) / rollPX() + rollPos;
+    vw.addEventListener('pointerdown', e => { drag = { x: e.clientX, pos: rollPos, moved: false }; vw.setPointerCapture(e.pointerId); });
+    vw.addEventListener('pointermove', e => {
+      if (!drag) return;
+      if (Math.abs(e.clientX - drag.x) > 4) drag.moved = true;
+      if (drag.moved && !playing) rollAt(Math.max(0, drag.pos - (e.clientX - drag.x) / rollPX()));
+    });
+    vw.addEventListener('pointerup', e => {
+      const d = drag; drag = null; if (!d || d.moved) return;
+      const total = timeline().total * SPB(), a = Math.max(0, Math.min(total - 4, Math.floor(slotAt(e.clientX) / 4) * 4));
+      ui.mark = null; markPaint(); playSlots(a, total - a, ui.loop);
+    });
+    vw.addEventListener('wheel', e => {
+      if (playing) return;
+      e.preventDefault();
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      rollAt(Math.max(0, Math.min(timeline().total * SPB(), rollPos + d / rollPX())));
+    }, { passive: false });
+  })();
   function renderAll() {
     song.sections.forEach(ensureBars);
     renderSongList(); renderFields(); renderPattern(); renderSections(); renderFrom(); renderPaper();
@@ -655,7 +749,7 @@
     nowEls = nowMap[g - g % GR] || [];
     nowEls.forEach(e => e.classList.add('now'));
     const el = nowEls[0];
-    if (el) {
+    if (el && ui.view !== 'roll') {
       const r = el.getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect();
       const top = m.top + $('transport').offsetHeight;
       if (r.top < top + 20 || r.bottom > m.bottom - 40) {
@@ -671,6 +765,7 @@
     Guitar.damp(Guitar.now());
     $('play').textContent = '▶ Play'; $('play').classList.remove('on'); $('tap').classList.remove('on'); $('tapInfo').textContent = '';
     nowEls.forEach(e => e.classList.remove('now')); nowEls = [];
+    rollNow.forEach(e => e.classList.remove('now')); rollNow = []; rollLastG = -1;
     if (wasTap) renderPaper();
   }
   function play(startBar, endBar, loop) { playSlots(startBar * SPB(), (endBar - startBar) * SPB(), loop); }
@@ -707,6 +802,7 @@
         const g = from + Math.min(Math.floor(el), len - 1);
         if (g !== lastG) { lastG = g; setNow(g); }
       }
+      if (ui.view === 'roll') rollAt(from + Math.min(el, len));     // smooth, and slides in during the count-in
       raf = requestAnimationFrame(frame);
     })();
   }
@@ -856,7 +952,7 @@
     save(); renderPaper(); tapInfo();
     if (P0) { const cur = Math.floor((Guitar.now() - P0.t0) / P0.sx); if (cur >= 0) setNow(P0.from + cur); }
   }
-  $('tap').addEventListener('click', e => { e.currentTarget.blur(); startTap(); });
+  $('tap').addEventListener('click', e => { e.currentTarget.blur(); if (ui.view === 'roll') setView('sheet'); startTap(); });   // tapping places words on the sheet
 
   /* ---------- keys ---------- */
   document.addEventListener('keydown', e => {
@@ -886,5 +982,6 @@
   $('print').addEventListener('click', () => { stop(); enterPrint(); window.print(); leavePrint(); });
 
   renderAll();
+  setView(ui.view === 'roll' ? 'roll' : 'sheet');
   window.StrumSing = { get song() { return song; }, placeSec, timeline, store };   // for checking in the console
 })();

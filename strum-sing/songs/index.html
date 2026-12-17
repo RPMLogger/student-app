@@ -142,11 +142,50 @@
   dialog textarea { width:100%; height:320px; line-height:1.45; }
   dialog p { margin:0 0 10px; font-size:13px; color:#555; }
 
+  /* ---------- roll view: the song on one strip sliding past a fixed line ---------- */
+  .seg { display:inline-flex; }
+  .seg button { border-radius:0; padding:5px 11px; }
+  .seg button:first-child { border-radius:5px 0 0 5px; }
+  .seg button:last-child { border-radius:0 5px 5px 0; border-left:none; }
+  .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  #roll { display:none; background:#fff; width:calc(100% - 40px); max-width:1320px; margin:20px auto 60px; padding:22px 0 18px;
+    box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  body.roll #roll { display:block; }
+  body.roll #paper { display:none; }
+  .roll-head { display:flex; align-items:baseline; gap:14px; padding:0 28px 12px; }
+  .roll-head h1 { margin:0; font-size:22px; }
+  .roll-head .meta { margin:0; }
+  .roll-head label { margin-left:auto; font-size:12px; color:#777; display:flex; align-items:center; gap:6px; }
+  #rollView { position:relative; height:196px; overflow:hidden; cursor:grab; touch-action:pan-y; user-select:none; -webkit-user-select:none;
+    border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  #rollView:active { cursor:grabbing; }
+  #rollStrip { position:absolute; left:0; top:0; bottom:0; will-change:transform; background-repeat:repeat-x; background-position:0 0; }
+  #rollStrip > div { position:absolute; white-space:nowrap; }
+  .rollMark { position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; background:var(--chord); opacity:.75; z-index:2; pointer-events:none; }
+  .rl-sec { font-size:12px; font-weight:700; padding-left:7px; color:#444; }
+  .rl-ch { font:700 19px/1 -apple-system,Helvetica,Arial,sans-serif; color:var(--chord); padding-left:6px; }
+  .rl-ch.rep { color:#d9aaa6; font-weight:600; }
+  .rl-ct { font:11px ui-monospace,Menlo,monospace; color:var(--muted); padding-left:5px; }
+  .rl-ct.b1 { color:var(--ink); font-weight:700; }
+  .rl-st { font:700 30px/1 -apple-system,Helvetica,Arial,sans-serif; padding-left:3px; }
+  .rl-st .g.a { display:inline-block; transform:scaleY(1.45); transform-origin:50% 55%; -webkit-text-stroke:.6px currentColor; }
+  .rl-st.bs .g { font-size:20px; }
+  .rl-st.bs i { font:italic 700 12px -apple-system,Helvetica,Arial,sans-serif; }
+  .rl-w { top:122px; font-size:18px; padding-left:4px; }
+  .rl-w.r2 { top:146px; font-size:16px; }
+  .rl-w.auto { color:#9a9a9a; }
+  .rl-hold { height:8px; margin-left:3px; border-radius:4px; background:#b9dcd8; border-left:4px solid var(--accent); }
+  body.nohold .rl-hold { display:none; }
+  .rl-dot { width:11px; height:11px; margin:5px 0 0 4px; border-radius:50%; background:var(--accent); }
+  .rl-st.now, .rl-w.now { color:var(--accent); }
+  .roll-hint { font-size:11px; color:#999; padding:10px 28px 0; }
+
   @page { size: letter landscape; margin: 0.35in 0.4in; }
   @media print {
     html, body { height:auto; }
     body { display:block; overflow:visible; background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-    aside, #transport { display:none; }
+    aside, #transport, #roll { display:none !important; }
+    body.roll #paper { display:block; }
     main { overflow:visible; }
     #paper { box-shadow:none; margin:0; padding:0; width:100%; max-width:none; }
     .meta { margin-bottom:14px; }
@@ -169,7 +208,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">54</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">55</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -213,6 +252,7 @@
   <div id="transport">
     <div class="row">
       <button id="play">▶ Play</button>
+      <span class="seg" title="Sheet = the paper · Roll = the song slides past a line as it plays"><button id="vSheet">Sheet</button><button id="vRoll">Roll</button></span>
       <label>From <select id="from"></select></label>
       <label class="chk"><input type="checkbox" id="oLoop"> Loop</label>
       <span id="markInfo"></span>
@@ -233,6 +273,12 @@
     <div class="keys"><b>Words:</b> click to select · click an empty word slot to move it there · <b>← →</b> move (pushes neighbours) · <b>⌥ ← →</b> move it and the rest of the line · <b>⇧ ← →</b> hold shorter/longer · <b>Tab</b> next · double-click to edit · grey = rough guess, not placed yet · <b>• dot</b> = sung note: lyrics fill the dots in order · <b>⌥-click</b> a word slot = add/remove a dot &nbsp; <b>Strums:</b> click to change · <b>⇧-click</b> = accent on/off &nbsp; <b>Space</b> play/stop &nbsp; <b>Count row:</b> click a beat = play from there · <b>press and drag</b> (or <b>⇧-click</b> another beat) = loop that stretch · <b>Esc</b> clears</div>
   </div>
   <div id="paper"></div>
+  <div id="roll">
+    <div class="roll-head"><h1 id="rollTitle"></h1><div class="meta" id="rollMeta"></div>
+      <label>Zoom <input type="range" id="rZoom" min="14" max="60" step="1"></label></div>
+    <div id="rollView"><div id="rollStrip"></div><div class="rollMark" id="rollMark"></div></div>
+    <div class="roll-hint">The red line is now. Click a beat to play from there · drag or scroll to look ahead · Zoom spreads the words out · Space play/stop</div>
+  </div>
 </main>
 
 <dialog id="dlgPaste">
@@ -244,8 +290,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=54"></script>
-<script src="guitar.js?v=54"></script>
-<script src="app.js?v=54"></script>
+<script src="syllables.js?v=55"></script>
+<script src="guitar.js?v=55"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>
