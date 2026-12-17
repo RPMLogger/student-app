@@ -176,6 +176,11 @@
   .rl-w.auto { color:#9a9a9a; }
   .rl-hold { height:8px; margin-left:3px; border-radius:4px; background:#b9dcd8; border-left:4px solid var(--accent); }
   body.nohold .rl-hold { display:none; }
+  #melBox[hidden] { display:none; }
+  .rl-note { height:8px; border-radius:4px; background:var(--accent); opacity:.8; }
+  .rl-note i { position:absolute; left:1px; top:-12px; font:600 10px/1 -apple-system,Helvetica,Arial,sans-serif; font-style:normal; color:#777; }
+  .rl-note.now { opacity:1; background:#b8322a; box-shadow:0 0 0 2px rgba(184,50,42,.25); }
+  .rl-note.now i { color:#b8322a; }
   .rl-dot { width:11px; height:11px; margin:5px 0 0 4px; border-radius:50%; background:var(--accent); }
   .rl-st.now, .rl-w.now { color:var(--accent); }
   .rl-bar { bottom:0; width:2px; background:var(--ink); z-index:1; }
@@ -216,7 +221,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">56</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">57</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -270,6 +275,7 @@
       <label class="chk"><input type="checkbox" id="oCount"> Count-in</label>
       <span class="vol"><label class="chk"><input type="checkbox" id="oSound"> Strum sound</label><input type="range" id="vStrum" min="0" max="200" step="5" title="Strum volume (middle = normal)"></span>
       <span class="vol"><label class="chk" title="A short sung &quot;ta&quot; on every dot and placed word"><input type="checkbox" id="oVoice"> Voice (ta)</label><input type="range" id="vVoice" min="0" max="200" step="5" title="Voice volume (middle = normal)"></span>
+      <label class="chk" id="melBox" title="Sing the real notes of the tune (songs that have them) instead of &quot;ta&quot;"><input type="checkbox" id="oMel"> Melody</label>
       <label class="chk"><input type="checkbox" id="oHold"> Hold shading</label>
       <label class="chk" title="Show the e and a columns. They show by themselves when the song uses them; tick this to add 16ths to a song that has none."><input type="checkbox" id="oSix"> 16ths (e, a)</label>
       <button id="tap" title="Plays the part; press Space on every syllable as it's sung">🎤 Tap words</button>
@@ -298,8 +304,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=56"></script>
-<script src="guitar.js?v=56"></script>
-<script src="app.js?v=56"></script>
+<script src="syllables.js?v=57"></script>
+<script src="guitar.js?v=57"></script>
+<script src="app.js?v=57"></script>
 </body>
 </html>

@@ -174,6 +174,22 @@ window.Guitar = (() => {
     o.start(t); o.stop(t + 0.2);
     noise(t, 0.1, 3500, taNoise);
   }
+  function sing(t, midi, dur) {             // the melody: a soft "oo" held for the note's length, same volume as the voice
+    audio();
+    const f = 440 * Math.pow(2, (midi - 69) / 12), end = t + Math.max(0.08, dur);
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), vib = ctx.createOscillator(), vg = ctx.createGain();
+    const lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    o1.type = 'triangle'; o2.type = 'sine'; o1.frequency.value = f; o2.frequency.value = f * 2;
+    vib.frequency.value = 5.2; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * 0.006, t + Math.min(0.5, dur));
+    vib.connect(vg); vg.connect(o1.frequency); vg.connect(o2.frequency);      // a little vibrato that grows on long notes
+    lp.type = 'lowpass'; lp.frequency.value = Math.min(3200, f * 4); lp.Q.value = 0.7;
+    const o2g = ctx.createGain(); o2g.gain.value = 0.18;
+    o1.connect(lp); o2.connect(o2g).connect(lp); lp.connect(g); g.connect(bus.voice);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.025);
+    g.gain.setTargetAtTime(0.24, t + 0.04, 0.15);
+    g.gain.setTargetAtTime(0.0001, end - 0.03, 0.025);                       // let go just before the next note
+    [o1, o2, vib].forEach(o => { o.start(t); o.stop(end + 0.2); });
+  }
   const now = () => (ctx ? ctx.currentTime : 0);
-  return { shape, audio, strum, click, ta, damp, now, vol };
+  return { shape, audio, strum, click, ta, sing, damp, now, vol };
 })();
