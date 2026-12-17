@@ -166,12 +166,14 @@
       else { const pos = autoPos(i, L, S, sy.length); byLine.push({ text, sy, pos, len: pos.map(() => null), auto: true }); }
       dk += sy.length;
     });
+    const dl = sec.dotLen || {};                  // note length per dot (16ths), read off the sheet music
     byLine.forEach((ln, i) => {
       const nl = byLine.slice(i + 1).find(x => x.pos.length), n = ln.pos.length;
       ln.sy.forEach((s, j) => {
         const p = ln.pos[j];
         const cap = j < n - 1 ? ln.pos[j + 1] : Math.min(nl && nl.pos[0] > p ? nl.pos[0] : S, S);
-        const eff = ln.len[j] != null ? Math.min(p + ln.len[j], cap) - p : (j < n - 1 ? cap : Math.min(cap, p + 8)) - p;
+        const own = ln.len[j] != null ? ln.len[j] : dl[p];      // a length set by hand wins over the dot's
+        const eff = own != null ? Math.min(p + own, cap) - p : (j < n - 1 ? cap : Math.min(cap, p + 8)) - p;
         syl.push({ i, j, t: s.t, pos: p, eff: Math.max(1, eff), auto: ln.auto });
       });
     });
@@ -503,7 +505,7 @@
       b.closest('.sc').querySelector('.s-lyr').value = sec.lyrics; save(); refreshInfo(i); renderPaper(); return;
     }
     else if (a === 'place') { S[i].place = []; save(); renderPaper(); return; }
-    else if (a === 'dots') { S[i].dots = []; save(); renderSections(); renderPaper(); return; }
+    else if (a === 'dots') { S[i].dots = []; delete S[i].dotLen; save(); renderSections(); renderPaper(); return; }
     else if (a === 'pattern') { S[i].bars = []; ensureBars(S[i]); save(); renderPaper(); return; }
     afterStructure();
   });
@@ -567,6 +569,7 @@
     if (cell && e.altKey) {                    // ⌥-click = add / remove a dot (sung note)
       const si = +cell.dataset.s, p = +cell.dataset.p, sec = song.sections[si], d = sec.dots || [];
       snap(); sec.dots = d.includes(p) ? d.filter(x => x !== p) : d.concat(p).sort((a, b) => a - b);
+      if (sec.dotLen) delete sec.dotLen[p];       // a removed or new dot has no length from the sheet
       save(); refreshInfo(si); renderPaper(); return;
     }
     if (sy && cell) { ui.sel = { s: +cell.dataset.s, i: +sy.dataset.i, j: +sy.dataset.j }; renderPaper(); return; }
