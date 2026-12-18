@@ -14,6 +14,7 @@ Song files live in `Claude Code Folder/strum-sing-songs/`, which also holds each
 | `beats` | 4 = 4/4, 3 = 3/4 (the song's normal bar) |
 | `tune`, `capo` | half steps: tuning (0, -1, -2) and capo fret. Chords **and melody** shift by `tune + capo` |
 | `pattern` | strum pattern: one 16-character string per bar (1 or 2 bars) |
+| `patAcc` | accents in the pattern: one bitmask per pattern bar (bit *x* = slot *x*). Copied into a section's `acc` when the pattern fills its bars |
 | `six` | `true` = always show the e/a (16th) columns |
 | `melShift` | half steps from the sheet's key to the chords' key (sheet in F, chords in D → `-3`). Only used by `dotPitch` |
 | `sections` | list of sections, in play order |

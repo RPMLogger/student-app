@@ -86,10 +86,14 @@
       placeSec(sec).byLine.some(ln => !ln.auto && ln.pos.some(p => p % 2)));      // grey guesses don't count
   }
   function patternBar(i) { return song.pattern[i % song.pattern.length]; }
+  const patAccBar = i => (song.patAcc && song.patAcc[i % song.pattern.length]) | 0;   // pattern accents: one bitmask per pattern bar
   function ensureBars(sec) {
     const spb = SPB();
     sec.nbars = clamp(sec.nbars | 0 || 1, 1, 96);
-    for (let i = 0; i < sec.nbars; i++) if (!sec.bars[i] || sec.bars[i].length !== spb) sec.bars[i] = patternBar(i);
+    for (let i = 0; i < sec.nbars; i++) if (!sec.bars[i] || sec.bars[i].length !== spb) {
+      sec.bars[i] = patternBar(i);                      // a bar filled from the pattern takes the pattern's accents too
+      sec.acc = sec.acc || []; sec.acc[i] = patAccBar(i);
+    }
     sec.bars.length = sec.nbars;
   }
   function chordCells(sec) {
@@ -302,7 +306,7 @@
     song.pattern.forEach((bar, bi) => {
       for (let x = 0; x < spb; x += st) {
         const end = x === spb - st && bi === song.pattern.length - 1 ? ' end' : '';
-        h += `<div class="c ${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${end}" data-b="${bi}" data-x="${x}">${GLYPH[bar[x]] || ''}</div>`;
+        h += `<div class="c ${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${end}" data-b="${bi}" data-x="${x}">${strumHtml(bar[x], bar[x] !== '-' && patAccBar(bi) >> x & 1)}</div>`;
       }
     });
     const g = $('patGrid');
@@ -595,17 +599,30 @@
   // pattern
   $('preset').addEventListener('change', e => {
     const i = +e.target.value; if (i < 0) return;
-    snap(); song.pattern = PRESETS[song.beats][i].p.slice(); save(); renderPattern();
+    snap(); song.pattern = PRESETS[song.beats][i].p.slice(); song.patAcc = []; save(); renderPattern();
   });
   $('twoBar').addEventListener('change', e => {
-    snap(); song.pattern = e.target.checked ? [song.pattern[0], song.pattern[0]] : [song.pattern[0]]; save(); renderPattern();
+    const a = patAccBar(0);
+    snap(); song.pattern = e.target.checked ? [song.pattern[0], song.pattern[0]] : [song.pattern[0]];
+    song.patAcc = e.target.checked ? [a, a] : [a]; save(); renderPattern();
   });
+  // pattern slots cycle through accented ↓ / ↑ too (long arrow = play it louder); ⇧-click toggles the accent alone
+  const PCYCLE = [['-', 0], ['D', 0], ['D', 1], ['U', 0], ['U', 1], ['B', 0], ['X', 0]];
   $('patGrid').addEventListener('click', e => {
     const c = e.target.closest('.c'); if (!c) return;
-    const b = +c.dataset.b, x = +c.dataset.x, bar = song.pattern[b];
-    const nx = CYCLE[(CYCLE.indexOf(bar[x]) + 1) % CYCLE.length];
-    snap(); song.pattern[b] = bar.slice(0, x) + nx + bar.slice(x + 1); save(); renderPattern();
-    if (ui.sound && nx !== '-') Guitar.strum(Guitar.audio().currentTime + 0.02, firstChord(), nx, shift());
+    const b = +c.dataset.b, x = +c.dataset.x, bar = song.pattern[b], bit = 1 << x;
+    let nx = bar[x], ac = patAccBar(b) & bit ? 1 : 0;
+    if (e.shiftKey) { if (nx === '-') return; ac ^= 1; }
+    else {
+      const k = PCYCLE.findIndex(([s, a]) => s === nx && a === (nx === 'D' || nx === 'U' ? ac : 0));
+      [nx, ac] = PCYCLE[(k + 1) % PCYCLE.length];
+    }
+    snap();
+    song.pattern[b] = bar.slice(0, x) + nx + bar.slice(x + 1);
+    song.patAcc = song.pattern.map((_, i) => patAccBar(i));
+    song.patAcc[b] = ac ? song.patAcc[b] | bit : song.patAcc[b] & ~bit;
+    save(); renderPattern();
+    if (ui.sound && nx !== '-') Guitar.strum(Guitar.audio().currentTime + 0.02, firstChord(), nx, shift(), ac ? 1.7 : undefined);
   });
   function firstChord() { const T = timeline(); return T.chordAt.find(Boolean) || 'G'; }
   $('applyAll').addEventListener('click', () => {
@@ -614,10 +631,10 @@
   $('hear').addEventListener('click', () => {
     const A = Guitar.audio(), spb = SPB(), sx = 60 / song.tempo / 4, ch = firstChord();
     let t = A.currentTime + 0.1;
-    for (let rep = 0; rep < (song.pattern.length === 1 ? 2 : 1); rep++) song.pattern.forEach(bar => {
+    for (let rep = 0; rep < (song.pattern.length === 1 ? 2 : 1); rep++) song.pattern.forEach((bar, bi) => {
       for (let x = 0; x < spb; x++) {
         if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
-        if (bar[x] !== '-') Guitar.strum(t, ch, bar[x], shift(), x === 0);
+        if (bar[x] !== '-') Guitar.strum(t, ch, bar[x], shift(), patAccBar(bi) >> x & 1 ? 1.7 : x === 0);
         t += sx;
       }
     });

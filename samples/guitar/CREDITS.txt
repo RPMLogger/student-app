@@ -1,0 +1,4 @@
+Steel-string acoustic guitar notes, D2 to C6 (one mp3 per note).
+Fluid R3 GM soundfont by Frank Wen, via https://github.com/gleitz/midi-js-soundfonts
+(FluidR3_GM/acoustic_guitar_steel-mp3). License: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+Used by strum-sing/songs/guitar.js. Downloaded 2026-12-18.

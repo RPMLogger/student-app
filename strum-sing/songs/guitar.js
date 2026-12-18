@@ -1,4 +1,5 @@
-/* Strum & Sing — chord shapes + strum sound (Karplus–Strong plucked strings).
+/* Strum & Sing — chord shapes + strum sound: recorded steel-string guitar notes (samples/guitar, Fluid R3 GM,
+   CC BY 3.0), one per string, staggered into a strum. Until they have loaded, a Karplus–Strong pluck stands in.
    Guitar.shape('G/F#')                     → frets low E → high e, null = not played
    Guitar.strum(t, chord, kind, shift)      kind D / U / B / X ; shift = semitones (tuning + capo)
    Guitar.click(t, accent)                  metronome */
@@ -95,12 +96,38 @@ window.Guitar = (() => {
       for (let i = 0; i < 8193; i++) { const x = (i / 4096 - 1) * 4, v = Math.abs(x); curve[i] = v <= 0.7 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh((v - 0.7) / 0.28)); }
       pre.gain.value = 0.25; lim.curve = curve; pre.connect(lim).connect(ctx.destination);
       for (const k in level) { bus[k] = ctx.createGain(); bus[k].gain.value = level[k]; bus[k].connect(pre); }
-      const chain = out => { const g = ctx.createGain(); g.gain.value = 0.7; g.connect(ctx.createDynamicsCompressor()).connect(out); return g; };
-      master = chain(bus.strum); taNoise = chain(bus.voice);      // volume comes after the compressor, or it would undo it
+      const chain = (out, gentle) => {
+        const g = ctx.createGain(), c = ctx.createDynamicsCompressor(); g.gain.value = 0.7;
+        if (gentle) { c.threshold.value = -14; c.knee.value = 12; c.ratio.value = 3; c.attack.value = 0.01; c.release.value = 0.2; }
+        g.connect(c).connect(out); return g;
+      };
+      // the strum is only evened out a little (the default squashes every strum flat); volume comes after the compressor
+      master = chain(bus.strum, true); taNoise = chain(bus.voice);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
   }
+  /* recorded notes: D2–C6 (low enough for 1 step down, high enough for barre chords with a capo) */
+  const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'], S_LO = 38, S_HI = 84, smp = {};
+  const HERE = (document.currentScript && document.currentScript.src) || location.href;   // this file's address, read while it loads
+  let loading = null;
+  function loadSamples() {              // starts as the page opens; decoded offline, so it needs no click first
+    if (loading) return loading;
+    const base = new URL('../../samples/guitar/', HERE), dec = new OfflineAudioContext(1, 1, 44100);
+    const jobs = [];
+    for (let m = S_LO; m <= S_HI; m++) {
+      jobs.push(fetch(new URL(NAMES[m % 12] + (Math.floor(m / 12) - 1) + '.mp3', base)).then(r => r.ok ? r.arrayBuffer() : null)
+        .then(b => b && new Promise((res, rej) => dec.decodeAudioData(b, res, rej))).then(buf => { if (buf) smp[m] = buf; }).catch(() => {}));
+    }
+    return (loading = Promise.all(jobs));
+  }
+  function sample(midi) {                // the note itself, or the nearest one pitched up/down (outside D2–C6)
+    if (smp[midi]) return { buf: smp[midi], rate: 1 };
+    const m = clampN(midi, S_LO, S_HI);
+    return smp[m] ? { buf: smp[m], rate: Math.pow(2, (midi - m) / 12) } : null;
+  }
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  const SAMPLE_GAIN = 7;                  // the recordings are ~8× quieter than the synth (measured RMS); this matches them
   function pluck(midi) {
     if (bufCache[midi]) return bufCache[midi];
     const sr = ctx.sampleRate, f = 440 * Math.pow(2, (midi - 69) / 12);
@@ -144,9 +171,23 @@ window.Guitar = (() => {
     const boost = accent === true ? 1.08 : +accent || 1;        // true = bar downbeat, number = accent strength
     vol *= boost;
     damp(t, true);
+    const rec = strings.every(x => sample(x.midi));
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
-    lp.frequency.value = kind === 'U' ? 2600 : kind === 'B' ? 1500 : 2000;
+    if (rec) lp.frequency.value = (kind === 'U' ? 9000 : kind === 'B' ? 3500 : 7000) * (boost > 1.2 ? 1.4 : 1);  // accent = brighter too
+    else lp.frequency.value = kind === 'U' ? 2600 : kind === 'B' ? 1500 : 2000;
     lp.connect(master);
+    if (rec) {                                 // recorded notes: a hand is never exactly even, so each strum varies a little
+      const g0 = gap * (0.85 + Math.random() * 0.3);
+      strings.forEach((x, i) => {
+        const { buf, rate } = sample(x.midi), src = ctx.createBufferSource(), g = ctx.createGain();
+        const st = t + i * g0 + (i ? (Math.random() - 0.5) * 0.004 : 0);
+        const v = vol * SAMPLE_GAIN * (0.88 + Math.random() * 0.24) * (kind === 'D' && i === 0 && strings.length > 4 ? 0.8 : 1);
+        src.buffer = buf; src.playbackRate.value = rate;
+        g.gain.setValueAtTime(v, st);
+        src.connect(g).connect(lp); src.start(st); ringing.push(g);
+      });
+      return;
+    }
     strings.forEach((x, i) => {
       const src = ctx.createBufferSource(), g = ctx.createGain(), st = t + i * gap;
       src.buffer = pluck(x.midi);
@@ -200,6 +241,7 @@ window.Guitar = (() => {
     g.gain.setTargetAtTime(0.0001, end - 0.03, 0.025);                       // let go just before the next syllable
     [o1, o2, vib].forEach(o => { o.start(t); o.stop(end + 0.2); });
   }
+  loadSamples();
   const now = () => (ctx ? ctx.currentTime : 0);
   return { shape, audio, strum, click, ta, sing, damp, now, vol };
 })();
