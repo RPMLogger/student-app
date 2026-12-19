@@ -94,7 +94,8 @@
   #paper h1 { margin:0; font-size:24px; }
   .meta { color:#777; font-size:13px; margin:4px 0 22px; }
   .line { display:grid; margin-bottom:26px; break-inside:avoid; }
-  .line > div { height:24px; display:flex; align-items:center; padding-left:3px; position:relative; white-space:nowrap; }   /* no lines between 16ths: only beat and bar lines */
+  .line > div { height:24px; display:flex; align-items:center; padding-left:3px; position:relative; white-space:nowrap; }
+  .line > .r-st, .line > .r-w { border-left:1px solid var(--six); }   /* 16th lines only in the Strum and Words rows, not Chord / Count */
   .line > .pad { border-left:none; }
   .line > .gp { height:auto !important; padding:0; border-left:none !important; }   /* gap at each beat: a 16th of space, the line, a 16th of space */
   .line > .gp::before { content:''; position:absolute; top:0; bottom:0; left:50%; border-left:1px solid var(--beat); }
@@ -231,7 +232,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">64</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">65</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -315,8 +316,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=64"></script>
-<script src="guitar.js?v=64"></script>
-<script src="app.js?v=64"></script>
+<script src="syllables.js?v=65"></script>
+<script src="guitar.js?v=65"></script>
+<script src="app.js?v=65"></script>
 </body>
 </html>
