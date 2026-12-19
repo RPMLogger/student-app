@@ -23,6 +23,8 @@
       { n: 'Ballad 16ths (bass)', p: ['B---D--U-UB-DUDU'] },
       { n: 'Half-time ballad', p: ['D-------D---D-U-'] },
       { n: 'Offbeat ups (reggae)', p: ['--U---U---U---U-'] },
+      { n: '16ths: ↓ ↓ ↓ ↓↑ (Heart of Gold)', p: ['D-D-D-DUD-D-D-DU'] },
+      { n: '16ths: ↓ ↓··↑ ↓↑↓ ↓ ↓↑', p: ['D---D--UDUD-D-DU'] },
       { n: 'Folk, 2 bars', p: ['D---D-U---U-D-U-', 'D---D-U-D-U-D-U-'] },
     ],
     3: [
@@ -298,19 +300,15 @@
     $('preset').innerHTML = (hit < 0 ? '<option value="-1">Custom</option>' : '') +
       list.map((p, i) => `<option value="${i}"${i === hit ? ' selected' : ''}>${esc(p.n)}</option>`).join('');
     $('twoBar').checked = song.pattern.length === 2;
-    const CT = counts(), st = song.six || song.pattern.some(odd16) ? 1 : 2;
+    const CT = counts(), st = 1;   // always 16ths: one dash per 16th, like the paper sheets
     let h = '';
-    song.pattern.forEach((bar, bi) => {
-      for (let x = 0; x < spb; x += st) h += `<div class="${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${x % 4 === 0 ? ' b' : ''}">${CT[x]}</div>`;
-    });
-    song.pattern.forEach((bar, bi) => {
-      for (let x = 0; x < spb; x += st) {
-        const end = x === spb - st && bi === song.pattern.length - 1 ? ' end' : '';
-        h += `<div class="c ${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${end}" data-b="${bi}" data-x="${x}">${strumHtml(bar[x], bar[x] !== '-' && patAccBar(bi) >> x & 1)}</div>`;
-      }
+    song.pattern.forEach((bar, bi) => {   // one bar per line: counts, then each 16th on its own dash
+      for (let x = 0; x < spb; x += st) h += `<div class="${x % 4 === 0 && x ? 'beat' : ''}${x % 4 === 0 ? ' b' : ''}${bi ? ' nb' : ''}">${CT[x]}</div>`;
+      for (let x = 0; x < spb; x += st)
+        h += `<div class="c ${x % 4 === 0 && x ? 'beat' : ''}" data-b="${bi}" data-x="${x}">${strumHtml(bar[x], bar[x] !== '-' && patAccBar(bi) >> x & 1)}</div>`;
     });
     const g = $('patGrid');
-    g.className = 'pg'; g.style.gridTemplateColumns = `repeat(${spb / st * song.pattern.length}, 1fr)`;
+    g.className = 'pg'; g.style.gridTemplateColumns = `repeat(${spb / st}, 1fr)`;
     g.innerHTML = h;
   }
   function secInfo(sec) {
