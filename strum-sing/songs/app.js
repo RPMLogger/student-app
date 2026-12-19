@@ -413,7 +413,7 @@
             const c = ch[b][x];
             if (c) { const up = x - last <= 3 && !lastUp; inner = `<span${up ? ' class="up"' : ''}>${chordHtml(c)}</span>`; last = x; lastUp = up; }
             if (x === 0 && ends[k] < spb) inner = `<b class="ts">${ends[k] / 4}/4</b>` + inner;
-            r += gp(k, x) + `<div class="${cls(k, x)} r-ch">${inner}</div>`;
+            r += gp(k, x, ' gch') + `<div class="${cls(k, x)} r-ch">${inner}</div>`;   // gch: no beat line in the Chord row
           }
         }); r += endGap + pad;
         r += `<div class="lab">Count</div>`;
@@ -476,15 +476,15 @@
       for (let b = 0; b < sec.nbars; b++) {
         const g0 = base + b * spb, keys = Object.keys(ch[b]).map(Number), end = barBeats(sec, b) * 4;
         h += at(X(g0), 0, 'rl-bar', '');
-        for (let x = 4; x < end; x += 4) h += at(X(g0 + x), 0, 'rl-beat', '');
+        for (let x = 4; x < end; x += 4) h += at(X(g0 + x), 56, 'rl-beat', '');   // beat lines start under the chords
         if (end < spb) h += at(X(g0) + 6, 44, 'rl-ts', `${end / 4}/4`);
         if (!keys.includes(0) && T.chordAt[g0]) h += at(X(g0), 26, 'rl-ch rep', chordHtml(T.chordAt[g0]));   // same chord goes on: shown grey
         keys.forEach(x => h += at(X(g0 + x), 26, 'rl-ch', chordHtml(ch[b][x])));
         for (let x = 0; x < end; x += GR) {
           const g = g0 + x, c = sec.bars[b][x];
-          const dw = `;width:${Math.max(6, Math.min(GR * PX - 6, 26))}px`;
-          h += at(X(g) + 2, 62, 'rl-ct' + (x % 4 ? '' : ' b1'), CT[x], dw);   // count centred over its dash
-          h += at(X(g) + 2, 114, 'rl-dash', '', dw);   // a dash under every slot, like the paper sheets
+          const dw = `;width:${Math.max(5, Math.min(GR * PX - 8, 14))}px`;   // short dash under the arrow
+          h += at(X(g) + 4, 62, 'rl-ct' + (x % 4 ? '' : ' b1'), CT[x], dw);   // count centred over its dash
+          h += at(X(g) + 4, 114, 'rl-dash', '', dw);   // a dash under every slot, like the paper sheets
           if (c !== '-') h += `<div class="rl-st${c === 'B' ? ' bs' : ''}" data-l="${T.li[g]}" style="left:${X(g)}px;top:80px">${strumHtml(c, isAcc(sec, b, x))}</div>`;
         }
       }
