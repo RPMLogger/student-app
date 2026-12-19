@@ -304,6 +304,150 @@
     sec.place = out;
   }
 
+
+  /* ---------- lyrics for the whole song ----------
+     song.lyr = { text, at, len } is the truth: the whole song's lyrics (hyphenated, as typed in the Lyrics box),
+     at[k] = slot of syllable k counted from the song's start, len[k] = 16ths it is held when set by hand (else null).
+     Each section's lyrics / place are worked out from it (deriveLyrics), so the sheet, roll, voice and Tap words work as before. */
+  function lyrParse(text) {                // raw lines kept (blank lines, [Verse] headings); flat = every syllable in order
+    const raw = String(text || '').split('\n'), lines = [], flat = [];
+    raw.forEach((l, L) => {
+      const t = l.trim().replace(/\s+/g, ' ');
+      const ws = !t || HEAD.test(t) ? [] : t.split(' ').map(w => w.split('-').filter(q => q !== '')).filter(w => w.length);
+      lines.push(ws);
+      ws.forEach((parts, w) => parts.forEach((q, i) => flat.push({ L, w, i, t: q + (i < parts.length - 1 ? '-' : '') })));
+    });
+    return { raw, lines, flat };
+  }
+  function lyrPlaces(T) {                  // where syllables go: the dots (sung notes); a song without dots uses its strums
+    const spb = SPB(), out = [];
+    song.sections.forEach((sec, s) => dotsOf(sec, sec.nbars * spb).forEach(d => { const g = T.off[s] * spb + d; if (!T.dead[g]) out.push(g); }));
+    if (out.length) return out;
+    for (let g = 0; g < T.strumAt.length; g++) if (T.strumAt[g] && T.strumAt[g] !== '-' && !T.dead[g]) out.push(g);
+    return out;
+  }
+  const placeAfter = (P, g) => { for (const p of P) if (p > g) return p; return null; };
+  const placeBefore = (P, g) => { let r = null; for (const p of P) { if (p >= g) break; r = p; } return r; };
+  const nextOr = (P, g) => { const p = placeAfter(P, g); return p != null ? p : g + 2; };
+  function lyrFromSections() {             // older songs (lyrics per section), Paste whole lyrics, or after sections moved
+    const T = timeline(), spb = SPB(), raw = [], at = [], len = [];
+    song.sections.forEach((sec, s) => placeSec(sec).byLine.forEach((ln, i) => {
+      if (!i) raw.push(...(raw.length ? [''] : []), `[${sec.name.replace(/[\[\]]/g, '')}]`);   // a heading per section, for reading only
+      raw.push(ln.text);
+      ln.pos.forEach((p, j) => { at.push(T.off[s] * spb + p); len.push(ln.len[j] != null ? ln.len[j] : null); });
+    }));
+    at.forEach((g, k) => { if (len[k] != null && k + 1 < at.length && g + len[k] === at[k + 1]) len[k] = null; });   // a hold up to the next word comes back by itself
+    return { text: raw.join('\n'), at, len };
+  }
+  let lyrSig = null, lyrK = [], lyrRel = [], lyrOver = 0, lyrSpb = 0;   // lyrK[k] = {s, i, j}: where syllable k shows
+  const lyrSigNow = () => song.beats + ':' + song.sections.map(x => x.id + '/' + x.nbars).join(',');
+  function deriveLyrics() {
+    if (!song.lyr) song.lyr = lyrFromSections();
+    const T = timeline(), spb = SPB(), L = song.lyr, sig = lyrSigNow();
+    if (lyrSig !== null && lyrSig !== sig) {   // sections added, moved, resized or deleted: words stay with their section
+      const at = lyrRel.map(r => { const s = r && song.sections.findIndex(x => x.id === r.id); return r && s >= 0 && spb === lyrSpb ? T.off[s] * spb + r.p : null; });
+      if (at.length === L.at.length && at.every((g, k) => g != null && (!k || g > at[k - 1]))) L.at = at;
+      else song.lyr = lyrFromSections();
+    }
+    lyrSig = sig; lyrSpb = spb;
+    const Lr = song.lyr, F = lyrParse(Lr.text).flat, P = lyrPlaces(T), total = T.total * spb;
+    Lr.len = Lr.len || [];
+    for (let k = 0; k < F.length; k++) {      // one place per syllable, always later than the one before
+      if (Lr.at[k] == null || (k && Lr.at[k] <= Lr.at[k - 1])) Lr.at[k] = nextOr(P, k ? Lr.at[k - 1] : -1);
+      if (Lr.len[k] === undefined) Lr.len[k] = null;
+    }
+    Lr.at.length = F.length; Lr.len.length = F.length;
+    const groups = song.sections.map(() => []);
+    lyrOver = 0; lyrK = []; lyrRel = [];
+    let s = 0;
+    F.forEach((x, k) => {
+      const g = Lr.at[k]; if (g >= total) { lyrOver++; return; }
+      while (s + 1 < T.off.length && T.off[s + 1] * spb <= g) s++;
+      const G = groups[s], last = G[G.length - 1];
+      if (last && last.L === x.L && last.ks[last.ks.length - 1] === k - 1) last.ks.push(k); else G.push({ L: x.L, ks: [k] });
+    });
+    song.sections.forEach((sec, si) => {
+      const base = T.off[si] * spb;
+      const lines = groups[si].map(gr => gr.ks.map((k, n) => {
+        const x = F[k], nx = F[gr.ks[n + 1]];
+        return x.t.replace(/-$/, '') + (!nx ? '' : nx.L === x.L && nx.w === x.w ? '-' : ' ');
+      }).join(''));
+      sec.lyrics = lines.join('\n');
+      sec.place = groups[si].map((gr, i) => ({ text: lines[i], pos: gr.ks.map(k => Lr.at[k] - base), len: gr.ks.map(k => {
+        if (Lr.len[k] != null) return Lr.len[k];
+        const nk = Lr.at[k + 1], np = placeAfter(P, Lr.at[k]);
+        return nk != null && np != null && np < nk ? nk - Lr.at[k] : null;   // a dot pushed over is held by the syllable before it
+      }) }));
+      groups[si].forEach((gr, i) => gr.ks.forEach((k, j) => { lyrK[k] = { s: si, i, j }; lyrRel[k] = { id: sec.id, p: Lr.at[k] - base }; }));
+    });
+  }
+  function lyrSetText(text) {              // new lyrics text: unchanged syllables keep their places, new ones take the next dots
+    const L = song.lyr, o = lyrParse(L.text).flat.map(x => x.t), n = lyrParse(text).flat.map(x => x.t);
+    let p = 0; while (p < o.length && p < n.length && o[p] === n[p]) p++;
+    let q = 0; while (q < o.length - p && q < n.length - p && o[o.length - 1 - q] === n[n.length - 1 - q]) q++;
+    const P = lyrPlaces(timeline()), at = L.at.slice(0, p), len = (L.len || []).slice(0, p), om = o.length - p - q;
+    let last = p ? at[p - 1] : -1;
+    for (let k = p; k < n.length - q; k++) {
+      const m = k - p, v = m < om && L.at[p + m] > last ? L.at[p + m] : nextOr(P, last);
+      at.push(v); len.push(m < om ? L.len[p + m] : null); last = v;
+    }
+    for (let k = n.length - q; k < n.length; k++) {
+      const ok = o.length - (n.length - k); let v = L.at[ok];
+      if (v == null || v <= last) v = nextOr(P, last);
+      at.push(v); len.push(L.len[ok] != null ? L.len[ok] : null); last = v;
+    }
+    L.text = text; L.at = at; L.len = len;
+  }
+  const selK = () => ui.sel ? lyrK.findIndex(m => m && m.s === ui.sel.s && m.i === ui.sel.i && m.j === ui.sel.j) : -1;
+  function lyrDone(k) {                    // after a change: save, re-place, keep syllable k selected
+    save(); deriveLyrics();
+    ui.sel = k >= 0 && lyrK[k] ? { ...lyrK[k] } : null;
+    renderLyrBox(); renderPaper(); song.sections.forEach((_, i) => refreshInfo(i));
+    const el = $('paper').querySelector('.sy.sel'); if (el) el.scrollIntoView({ block: 'nearest' });
+  }
+  function lyrPush(k) {                    // this syllable and everything after it: one dot later
+    const L = song.lyr, P = lyrPlaces(timeline());
+    snap('push'); for (let j = k; j < L.at.length; j++) L.at[j] = nextOr(P, L.at[j]);
+    lyrDone(k);
+  }
+  function lyrPull(k) {                    // this syllable and everything after it: one dot earlier, into the gap
+    const L = song.lyr, P = lyrPlaces(timeline()), v = placeBefore(P, L.at[k]);
+    if (v == null || (k && v <= L.at[k - 1])) { lyrNote('No free dot before it'); return; }
+    snap('pull');
+    for (let j = k; j < L.at.length; j++) { const b = placeBefore(P, L.at[j]); if (b != null && (j === k || b > L.at[j - 1])) L.at[j] = b; }
+    lyrDone(k);
+  }
+  function lyrOne(k, d) {                  // ⌥← → : only this syllable, one step
+    const L = song.lyr, lo = k ? L.at[k - 1] + 1 : 0, hi = k + 1 < L.at.length ? L.at[k + 1] - 1 : timeline().total * SPB() - 1;
+    snap('one'); L.at[k] = clamp(L.at[k] + d * GR, lo, hi); lyrDone(k);
+  }
+  function lyrHold(k, d) {                 // ⇧← → : held shorter / longer
+    const m = lyrK[k], it = m && placeSec(song.sections[m.s]).syl.find(x => x.i === m.i && x.j === m.j); if (!it) return;
+    snap('hold'); song.lyr.len[k] = Math.max(GR, it.eff + d * GR); lyrDone(k);
+  }
+  function lyrMoveTo(k, g) {               // click an empty slot: the syllable goes there; later ones make room
+    const L = song.lyr, P = lyrPlaces(timeline());
+    if (k && g <= L.at[k - 1]) return;
+    snap(); L.at[k] = g;
+    for (let j = k + 1; j < L.at.length; j++) if (L.at[j] <= L.at[j - 1]) L.at[j] = nextOr(P, L.at[j - 1]);
+    lyrDone(k);
+  }
+  function lyrEdit(k, val) {               // type over a syllable: a hyphen or space makes more syllables, empty removes it
+    const z = lyrParse(song.lyr.text), x = z.flat[k]; if (!x) return;
+    z.lines[x.L][x.w][x.i] = val.trim();
+    z.raw[x.L] = z.lines[x.L].map(w => w.filter(q => q !== '').join('-')).filter(Boolean).join(' ');
+    snap(); lyrSetText(z.raw.join('\n')); lyrDone(Math.min(k, lyrParse(song.lyr.text).flat.length - 1));
+  }
+  let lyrNoteT = 0;
+  function lyrNote(msg) { const el = $('lyrInfo'); el.textContent = msg; el.classList.add('warn'); clearTimeout(lyrNoteT); lyrNoteT = setTimeout(renderLyrBox, 1600); }
+  function renderLyrBox() {
+    const ta = $('lyrText'); if (document.activeElement !== ta && ta.value !== song.lyr.text) ta.value = song.lyr.text;
+    const n = lyrParse(song.lyr.text).flat.length, P = lyrPlaces(timeline()), hasDots = song.sections.some(x => (x.dots || []).length);
+    const el = $('lyrInfo'); el.classList.toggle('warn', lyrOver > 0);
+    el.textContent = !n ? '' : `${n} syllables · ${P.length} ${hasDots ? 'dots' : 'strums (no dots yet)'}` +
+      (lyrOver ? ` · ${lyrOver} past the end: pull them back (←) or add dots` : '');
+  }
+
   /* ---------- render: left side ---------- */
   function renderSongList() {
     $('songSel').innerHTML = store.order.filter(id => store.songs[id])
@@ -351,13 +495,10 @@
           <button class="ic" data-a="dup" title="Duplicate">⧉</button><button class="ic" data-a="del" title="Delete">✕</button>
         </div>
         <div class="fld" title="Bars split by | . One chord = whole bar · one per beat (D Em . .) · 8 in a bar = eighths: D . . Em . . . . puts Em on the &amp; of 2 · . = same chord goes on">Chords<input class="s-chords" value="${esc(sec.chords)}" placeholder="G | C | G D | C" spellcheck="false"></div>
-        <div class="fld">Lyrics<textarea class="s-lyr" spellcheck="false" placeholder="Paste this part's lyrics — one sung line per line">${esc(sec.lyrics)}</textarea></div>
         <div class="row" style="justify-content:space-between">
           <span class="s-info">${secInfo(sec)}</span>
         </div>
         <div class="acts">
-          <button data-a="split" title="Split every word without a hyphen into syllables">Auto-split</button>
-          <button data-a="place" title="Forget hand placement for this part (back to the rough guess)">Reset word places</button>
           <button data-a="pattern" title="Put the strumming pattern on every bar of this part">Apply pattern here</button>
           ${(sec.dots || []).length ? `<button data-a="dots" title="Remove all dots (sung notes) from this part">Clear dots</button>` : ''}
         </div>
@@ -380,6 +521,7 @@
   }
   let printing = false;                     // set around window.print(): print uses wider lines
   function renderPaper() {
+    deriveLyrics();
     const spb = SPB(), CT = counts(), T = timeline(), need = needs16(), st = GR = need || song.six ? 1 : 2;
     const per = printing && st === 2 ? 4 : 2;  // bars per line: 4 on paper (8th grid fits), 2 on screen
     $('oSix').checked = st === 1; $('oSix').disabled = need;
@@ -463,6 +605,7 @@
   const rollMarkX = () => Math.round(($('rollView').clientWidth || 800) * 0.28);
   // the roll lays out only the slots that sound, so a short bar (2/4) is short here too: x = T.li[g] × PX
   function renderRoll() {
+    deriveLyrics();
     if (ui.view !== 'roll') return;
     const spb = SPB(), PX = rollPX(), T = rollT = timeline(), CT = counts(), X = g => T.li[g] * PX;
     const at = (x, y, cls, html, extra = '') => `<div class="${cls}" style="left:${x}px;top:${y}px${extra}">${html}</div>`;
@@ -572,6 +715,7 @@
   })();
   function renderAll() {
     song.sections.forEach(ensureBars);
+    lyrSig = null; deriveLyrics(); renderLyrBox();
     renderSongList(); renderFields(); renderPattern(); renderSections(); renderFrom(); renderPaper();
     if (trkFor !== (song.track ? song.track.key : null)) loadTrack(); else renderTrack();
     document.body.classList.toggle('nohold', !ui.hold);
@@ -672,6 +816,26 @@
   });
 
   // sections
+  $('lyrText').addEventListener('input', e => {
+    snap('lyrText'); lyrSetText(e.target.value); save(); deriveLyrics(); renderLyrBox();
+    song.sections.forEach((_, i) => refreshInfo(i)); paperSoon();
+  });
+  $('lyrText').addEventListener('paste', e => {
+    if (!ui.autoSplit) return;
+    e.preventDefault();
+    const t = e.target, txt = Syl.hyphenate(e.clipboardData.getData('text/plain').replace(/\r/g, ''));
+    t.setRangeText(txt, t.selectionStart, t.selectionEnd, 'end');
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  $('lyrSplit').addEventListener('click', e => {
+    e.currentTarget.blur(); const t = Syl.hyphenate(song.lyr.text); if (t === song.lyr.text) return;
+    snap(); lyrSetText(t); ui.sel = null; lyrDone(-1);
+  });
+  $('lyrPlace').addEventListener('click', e => {
+    e.currentTarget.blur();
+    if (!confirm('Put every syllable back on the dots in order? Your pushes and moves are forgotten (⌘Z undoes).')) return;
+    snap(); song.lyr.at = []; song.lyr.len = []; ui.sel = null; lyrDone(-1);
+  });
   $('autoSplit').checked = ui.autoSplit;
   $('autoSplit').addEventListener('change', e => { ui.autoSplit = e.target.checked; saveUi(); });
   $('addSec').addEventListener('click', () => { snap(); song.sections.push(newSection('Section ' + (song.sections.length + 1), 8)); afterStructure(); });
@@ -756,7 +920,8 @@
       o.made = sec; made.push(sec);
     });
     song.sections = replace ? made : song.sections.concat(made);
-    $('dlgPaste').close(); afterStructure();
+    song.lyr = lyrFromSections(); lyrSig = lyrSigNow(); lyrSpb = SPB();
+    $('dlgPaste').close(); afterStructure(); renderLyrBox();
   }
 
   /* ---------- paper events: strums + words ---------- */
@@ -784,20 +949,24 @@
       save(); refreshInfo(si); renderPaper(); return;
     }
     if (sy && cell) { ui.sel = { s: +cell.dataset.s, i: +sy.dataset.i, j: +sy.dataset.j }; renderPaper(); return; }
-    if (cell && ui.sel && +cell.dataset.s === ui.sel.s) { moveTo(+cell.dataset.p); return; }
+    if (cell && ui.sel) { const k = selK(); if (k >= 0) lyrMoveTo(k, timeline().off[+cell.dataset.s] * SPB() + +cell.dataset.p); return; }
     if (ui.sel) { ui.sel = null; renderPaper(); }
   });
-  $('paper').addEventListener('dblclick', e => {
-    const sy = e.target.closest('.sy'), cell = e.target.closest('.r-w'); if (!sy || !cell) return;
-    const si = +cell.dataset.s, i = +sy.dataset.i, j = +sy.dataset.j;
-    const inp = document.createElement('input');
-    inp.value = sy.textContent.replace(/-$/, '');
-    inp.title = 'Type a hyphen to split it into two syllables. Empty = remove.';
-    cell.appendChild(inp); inp.focus(); inp.select();
+  function openSylEdit(sy, cell, first) {   // type over a syllable; Enter puts it in, Esc leaves it
+    const k = selK() >= 0 && sy.classList.contains('sel') ? selK() : lyrK.findIndex(m => m && m.s === +cell.dataset.s && m.i === +sy.dataset.i && m.j === +sy.dataset.j);
+    if (k < 0) return;
+    const inp = document.createElement('input'), was = sy.textContent.replace(/-$/, '');
+    inp.value = first != null ? first : was;
+    inp.title = 'Enter puts it in · a hyphen makes two syllables · empty = remove it · Esc = leave it';
+    cell.appendChild(inp); inp.focus(); if (first == null) inp.select();
     let done = false;
-    const finish = ok => { if (done) return; done = true; if (ok && inp.value !== sy.textContent.replace(/-$/, '')) editSyl(si, i, j, inp.value.trim()); else renderPaper(); };
+    const finish = ok => { if (done) return; done = true; if (ok && inp.value.trim() !== was) lyrEdit(k, inp.value); else { inp.remove(); renderPaper(); } };
     inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
     inp.addEventListener('blur', () => finish(true));
+  }
+  $('paper').addEventListener('dblclick', e => {
+    const sy = e.target.closest('.sy'), cell = e.target.closest('.r-w'); if (!sy || !cell) return;
+    openSylEdit(sy, cell, null);
   });
   function editSyl(si, i, j, val) {
     const sec = song.sections[si], raw = sec.lyrics.split('\n'), idx = rawLineIdx(sec);
@@ -1222,9 +1391,10 @@
   function startTap() {
     if (tap) { stop(); return; }
     const T = timeline(), spb = SPB(), [a, b] = playRange(), list = [];
-    song.sections.forEach((sec, s) => {
-      if (T.off[s] + sec.nbars <= a || T.off[s] >= b) return;
-      placeSec(sec).syl.forEach(x => list.push({ s, i: x.i, j: x.j, pos: x.pos }));
+    deriveLyrics();
+    lyrK.forEach((m, k) => {                 // the song's syllables in this part, in order
+      const sec = m && song.sections[m.s]; if (!sec || T.off[m.s] + sec.nbars <= a || T.off[m.s] >= b) return;
+      list.push({ s: m.s, i: m.i, j: m.j, k, pos: song.lyr.at[k] - T.off[m.s] * spb });
     });
     if (!list.length) { alert('No lyrics in this part yet — paste them on the left first.'); return; }
     let k0 = 0, start = a;
@@ -1251,13 +1421,9 @@
     const g = P0.seq[Math.min(P0.len - 1, Math.max(0, Math.round(el / GR) * GR))], { T, spb } = tap;
     let s = T.off.findIndex((o, x) => g >= o * spb && g < (o + song.sections[x].nbars) * spb);
     if (s < 0) s = song.sections.length - 1;
-    let it = it0;
-    if (s > it.s) { const f = tap.list.findIndex((x, q) => q >= tap.k && x.s >= s); if (f < 0) return; tap.k = f; it = tap.list[f]; }
-    const sec = song.sections[it.s], S = sec.nbars * spb;
-    const pos = s < it.s ? 0 : clamp(g - T.off[it.s] * spb, 0, S - GR);
-    const e = materialize(sec, it.i), n = e.pos.length;
-    e.pos[it.j] = Math.max(pos, it.j > 0 ? e.pos[it.j - 1] + GR : 0); e.len[it.j] = null;
-    for (let q = it.j + 1; q < n; q++) if (e.pos[q] <= e.pos[q - 1]) e.pos[q] = Math.min(S - GR, e.pos[q - 1] + GR);
+    const k = it0.k, L = song.lyr;           // the tapped syllable goes where you tapped; later ones make room
+    L.at[k] = Math.max(g, k ? L.at[k - 1] + 1 : 0); L.len[k] = null;
+    for (let q = k + 1; q < L.at.length; q++) if (L.at[q] <= L.at[q - 1]) L.at[q] = L.at[q - 1] + GR;
     tap.k++;
     save(); renderPaper(); tapInfo();
     if (P0) { const cur = Math.floor((Guitar.now() - P0.t0) / P0.sx); if (cur >= 0) setNow(P0.seq[Math.min(cur, P0.len - 1)]); }
@@ -1278,8 +1444,14 @@
     if (e.key === 'Tab' && ui.sel) { e.preventDefault(); selStep(e.shiftKey ? -1 : 1); return; }
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ui.sel) {
       e.preventDefault();
-      const d = e.key === 'ArrowLeft' ? -1 : 1;
-      nudge(d, e.shiftKey ? 'len' : e.altKey ? 'ripple' : 'one');
+      const d = e.key === 'ArrowLeft' ? -1 : 1, k = selK(); if (k < 0) return;
+      if (e.shiftKey) lyrHold(k, d); else if (e.altKey) lyrOne(k, d); else if (d > 0) lyrPush(k); else lyrPull(k);
+      return;
+    }
+    // a letter typed while a syllable is selected: type over it, Enter puts it in
+    if (ui.sel && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const sy = $('paper').querySelector('.sy.sel'), cell = sy && sy.closest('.r-w');
+      if (sy && cell) { e.preventDefault(); openSylEdit(sy, cell, e.key); }
     }
   });
   $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
