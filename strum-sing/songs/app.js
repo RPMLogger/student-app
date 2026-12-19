@@ -380,10 +380,10 @@
       });
       for (let b0 = 0; b0 < sec.nbars; b0 += per) {
         const bars = Array.from({ length: Math.min(per, sec.nbars - b0) }, (_, k) => b0 + k);
-        const pad = '<div class="pad"></div>'.repeat((per - bars.length) * (spb / st + song.beats));
+        const pad = '<div class="pad"></div>'.repeat((per - bars.length) * (spb / st + song.beats)), endGap = '<div class="gp bar"></div>';
         const ends = bars.map(b => barBeats(sec, b) * 4);      // a short bar (2/4 …) ends early: the rest of its cells are greyed out
-        // every beat starts with a gap one 16th wide (like the paper sheets); the gap carries the beat / bar line
-        const cls = (k, x) => (x % 4 === 0 ? 'ag' : '') + (x === spb - st && k === bars.length - 1 ? ' end' : '') + (x >= ends[k] ? ' dead' : '');
+        // like the paper sheets: every beat / bar line has a 16th of space before it and after it (the gap column draws the line in its middle)
+        const cls = (k, x) => (x % 4 === 0 ? 'ag' : '') + (x >= ends[k] ? ' dead' : '');
         const gp = (k, x, more = '') => x % 4 ? '' :
           `<div class="gp ${x === 0 ? 'bar' : 'beat'}${x >= ends[k] ? ' dead' + (x === ends[k] ? ' dfirst' : '') : ''}${more}"></div>`;
         let r = b0 === 0 ? `<div class="sec">${esc(sec.name)}</div>` : '';
@@ -397,16 +397,16 @@
             if (x === 0 && ends[k] < spb) inner = `<b class="ts">${ends[k] / 4}/4</b>` + inner;
             r += gp(k, x) + `<div class="${cls(k, x)} r-ch">${inner}</div>`;
           }
-        }); r += pad;
+        }); r += endGap + pad;
         r += `<div class="lab">Count</div>`;
-        bars.forEach((b, k) => { for (let x = 0; x < spb; x += st) r += gp(k, x) + `<div class="${cls(k, x)} r-ct${x % 4 ? '' : ' b1'}" data-g="${base + b * spb + x}">${CT[x]}</div>`; }); r += pad;
+        bars.forEach((b, k) => { for (let x = 0; x < spb; x += st) r += gp(k, x) + `<div class="${cls(k, x)} r-ct${x % 4 ? '' : ' b1'}" data-g="${base + b * spb + x}">${CT[x]}</div>`; }); r += endGap + pad;
         r += `<div class="lab">Strum</div>`;
         bars.forEach((b, k) => {
           for (let x = 0; x < spb; x += st) {
             const c = sec.bars[b][x], ac = c !== '-' && isAcc(sec, b, x);
             r += gp(k, x) + `<div class="${cls(k, x)} r-st${c === 'B' ? ' bs' : ''}${ac ? ' acc' : ''}" data-s="${si}" data-b="${b}" data-x="${x}" data-g="${base + b * spb + x}">${strumHtml(c, ac)}</div>`;
           }
-        }); r += pad;
+        }); r += endGap + pad;
         r += `<div class="lab">Words</div>`;
         bars.forEach((b, k) => {
           for (let x = 0; x < spb; x += st) {
@@ -418,8 +418,8 @@
             }).join(' ') : dotSet.has(p) ? '<span class="dot"></span>' : '';
             r += gp(k, x, p && hold[p - 1] && hold[p] ? ' hold' : '') + `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
           }
-        }); r += pad;
-        h += `<div class="line" style="grid-template-columns:44px repeat(${per * song.beats},minmax(0,${st === 1 ? 1 : .5}fr)${' minmax(0,1fr)'.repeat(4 / st)})">${r}</div>`;
+        }); r += endGap + pad;
+        h += `<div class="line" style="grid-template-columns:44px repeat(${per * song.beats},minmax(0,${st === 1 ? 2 : 1}fr)${' minmax(0,1fr)'.repeat(4 / st)}) minmax(0,${st === 1 ? 2 : 1}fr)">${r}</div>`;
       }
       h += '</div>';
     });
