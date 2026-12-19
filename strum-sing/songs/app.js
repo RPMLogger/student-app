@@ -300,15 +300,19 @@
     $('preset').innerHTML = (hit < 0 ? '<option value="-1">Custom</option>' : '') +
       list.map((p, i) => `<option value="${i}"${i === hit ? ' selected' : ''}>${esc(p.n)}</option>`).join('');
     $('twoBar').checked = song.pattern.length === 2;
-    const CT = counts(), st = 1;   // always 16ths: one dash per 16th, like the paper sheets
+    const CT = counts(), st = song.six || song.pattern.some(odd16) ? 1 : 2;
     let h = '';
-    song.pattern.forEach((bar, bi) => {   // one bar per line: counts, then each 16th on its own dash
-      for (let x = 0; x < spb; x += st) h += `<div class="${x % 4 === 0 && x ? 'beat' : ''}${x % 4 === 0 ? ' b' : ''}${bi ? ' nb' : ''}">${CT[x]}</div>`;
-      for (let x = 0; x < spb; x += st)
-        h += `<div class="c ${x % 4 === 0 && x ? 'beat' : ''}" data-b="${bi}" data-x="${x}">${strumHtml(bar[x], bar[x] !== '-' && patAccBar(bi) >> x & 1)}</div>`;
+    song.pattern.forEach((bar, bi) => {
+      for (let x = 0; x < spb; x += st) h += `<div class="${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${x % 4 === 0 ? ' b' : ''}">${CT[x]}</div>`;
+    });
+    song.pattern.forEach((bar, bi) => {
+      for (let x = 0; x < spb; x += st) {
+        const end = x === spb - st && bi === song.pattern.length - 1 ? ' end' : '';
+        h += `<div class="c ${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${end}" data-b="${bi}" data-x="${x}">${strumHtml(bar[x], bar[x] !== '-' && patAccBar(bi) >> x & 1)}</div>`;
+      }
     });
     const g = $('patGrid');
-    g.className = 'pg'; g.style.gridTemplateColumns = `repeat(${spb / st}, 1fr)`;
+    g.className = 'pg'; g.style.gridTemplateColumns = `repeat(${spb / st * song.pattern.length}, 1fr)`;
     g.innerHTML = h;
   }
   function secInfo(sec) {
@@ -376,10 +380,12 @@
       });
       for (let b0 = 0; b0 < sec.nbars; b0 += per) {
         const bars = Array.from({ length: Math.min(per, sec.nbars - b0) }, (_, k) => b0 + k);
-        const pad = '<div class="pad"></div>'.repeat((per - bars.length) * spb / st);
+        const pad = '<div class="pad"></div>'.repeat((per - bars.length) * (spb / st + song.beats));
         const ends = bars.map(b => barBeats(sec, b) * 4);      // a short bar (2/4 …) ends early: the rest of its cells are greyed out
-        const cls = (k, x) => (x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : '') + (x === spb - st && k === bars.length - 1 ? ' end' : '') +
-          (x >= ends[k] ? ' dead' + (x === ends[k] ? ' dfirst' : '') : '');
+        // every beat starts with a gap one 16th wide (like the paper sheets); the gap carries the beat / bar line
+        const cls = (k, x) => (x % 4 === 0 ? 'ag' : '') + (x === spb - st && k === bars.length - 1 ? ' end' : '') + (x >= ends[k] ? ' dead' : '');
+        const gp = (k, x, more = '') => x % 4 ? '' :
+          `<div class="gp ${x === 0 ? 'bar' : 'beat'}${x >= ends[k] ? ' dead' + (x === ends[k] ? ' dfirst' : '') : ''}${more}"></div>`;
         let r = b0 === 0 ? `<div class="sec">${esc(sec.name)}</div>` : '';
         r += `<div class="lab lab-ch">Chord</div>`;
         bars.forEach((b, k) => {
@@ -389,16 +395,16 @@
             const c = ch[b][x];
             if (c) { const up = x - last <= 3 && !lastUp; inner = `<span${up ? ' class="up"' : ''}>${esc(c)}</span>`; last = x; lastUp = up; }
             if (x === 0 && ends[k] < spb) inner = `<b class="ts">${ends[k] / 4}/4</b>` + inner;
-            r += `<div class="${cls(k, x)} r-ch">${inner}</div>`;
+            r += gp(k, x) + `<div class="${cls(k, x)} r-ch">${inner}</div>`;
           }
         }); r += pad;
         r += `<div class="lab">Count</div>`;
-        bars.forEach((b, k) => { for (let x = 0; x < spb; x += st) r += `<div class="${cls(k, x)} r-ct${x % 4 ? '' : ' b1'}" data-g="${base + b * spb + x}">${CT[x]}</div>`; }); r += pad;
+        bars.forEach((b, k) => { for (let x = 0; x < spb; x += st) r += gp(k, x) + `<div class="${cls(k, x)} r-ct${x % 4 ? '' : ' b1'}" data-g="${base + b * spb + x}">${CT[x]}</div>`; }); r += pad;
         r += `<div class="lab">Strum</div>`;
         bars.forEach((b, k) => {
           for (let x = 0; x < spb; x += st) {
             const c = sec.bars[b][x], ac = c !== '-' && isAcc(sec, b, x);
-            r += `<div class="${cls(k, x)} r-st${c === 'B' ? ' bs' : ''}${ac ? ' acc' : ''}" data-s="${si}" data-b="${b}" data-x="${x}" data-g="${base + b * spb + x}">${strumHtml(c, ac)}</div>`;
+            r += gp(k, x) + `<div class="${cls(k, x)} r-st${c === 'B' ? ' bs' : ''}${ac ? ' acc' : ''}" data-s="${si}" data-b="${b}" data-x="${x}" data-g="${base + b * spb + x}">${strumHtml(c, ac)}</div>`;
           }
         }); r += pad;
         r += `<div class="lab">Words</div>`;
@@ -410,10 +416,10 @@
               const nx = tap && tap.list[tap.k] && tap.list[tap.k].s === si && tap.list[tap.k].i === s.i && tap.list[tap.k].j === s.j;
               return `<span class="sy${s.auto ? ' auto' : ''}${s.tight ? ' tight' : ''}${sel ? ' sel' : ''}${nx ? ' next' : ''}" data-i="${s.i}" data-j="${s.j}"${s.pos > p ? ' style="left:calc(50% + 3px)"' : ''}>${esc(s.t)}</span>`;
             }).join(' ') : dotSet.has(p) ? '<span class="dot"></span>' : '';
-            r += `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
+            r += gp(k, x, p && hold[p - 1] && hold[p] ? ' hold' : '') + `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
           }
         }); r += pad;
-        h += `<div class="line" style="grid-template-columns:44px repeat(${per * spb / st},minmax(0,1fr))">${r}</div>`;
+        h += `<div class="line" style="grid-template-columns:44px repeat(${per * song.beats},minmax(0,${st === 1 ? 1 : .5}fr)${' minmax(0,1fr)'.repeat(4 / st)})">${r}</div>`;
       }
       h += '</div>';
     });
@@ -459,6 +465,7 @@
         for (let x = 0; x < end; x += GR) {
           const g = g0 + x, c = sec.bars[b][x];
           h += at(X(g), 62, 'rl-ct' + (x % 4 ? '' : ' b1'), CT[x]);
+          h += at(X(g) + 2, 114, 'rl-dash', '', `;width:${Math.max(6, Math.min(GR * PX - 6, 26))}px`);   // a dash under every slot, like the paper sheets
           if (c !== '-') h += `<div class="rl-st${c === 'B' ? ' bs' : ''}" data-l="${T.li[g]}" style="left:${X(g)}px;top:80px">${strumHtml(c, isAcc(sec, b, x))}</div>`;
         }
       }

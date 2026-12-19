@@ -49,18 +49,17 @@
   .hint { font-size:11px; color:#999; line-height:1.4; }
   /* pattern grid */
   .pg { display:grid; gap:0; margin:4px 0 8px; }
-  .pg div { height:18px; display:flex; align-items:center; justify-content:center; font-size:9px; color:var(--muted);
-    font-family:ui-monospace,Menlo,monospace; }
+  .pg div { height:22px; display:flex; align-items:center; justify-content:center; font-size:10px; color:var(--muted);
+    font-family:ui-monospace,Menlo,monospace; border-left:1px solid var(--six); }
   .pg .b { color:var(--ink); font-weight:700; }
-  /* one 16th per cell: the arrow sits on its own dash, as on the paper sheets */
-  .pg .c { position:relative; height:34px; align-items:flex-end; padding-bottom:8px; box-sizing:border-box;
-    font:700 16px/1 -apple-system,Helvetica,Arial,sans-serif; color:var(--ink); cursor:pointer; user-select:none; border-radius:3px; }
-  .pg .c::after { content:''; position:absolute; left:2px; right:2px; bottom:3px; height:2px; border-radius:1px; background:var(--ink); }
+  .pg .c { height:30px; font:700 17px/1 -apple-system,Helvetica,Arial,sans-serif; color:var(--ink); cursor:pointer;
+    border-top:1px solid var(--six); border-bottom:1px solid var(--six); user-select:none; }
   .pg .c:hover { background:var(--accent-soft); }
   .pg .c .g { display:inline-block; }
-  .pg .c .g.a { transform:scaleY(1.55); transform-origin:50% 90%; -webkit-text-stroke:.6px currentColor; }
-  .pg .beat { margin-left:5px; }
-  .pg .nb { margin-top:6px; }   /* 2nd bar of a 2-bar pattern starts a new line */
+  .pg .c .g.a { transform:scaleY(1.55); transform-origin:50% 55%; -webkit-text-stroke:.6px currentColor; }
+  .pg .beat { border-left-color:var(--beat); }
+  .pg .bar { border-left:2px solid var(--ink); }
+  .pg .end { border-right:2px solid var(--ink); }
   /* section cards */
   .sc { border:1px solid var(--line); border-radius:7px; padding:9px; margin-bottom:9px; background:#fcfcfb; }
   .sc.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
@@ -98,6 +97,9 @@
   .line > div { height:24px; display:flex; align-items:center; padding-left:3px; position:relative; white-space:nowrap;
     border-left:1px solid var(--six); }
   .line > .pad { border-left:none; }
+  .line > .gp { height:auto !important; padding:0; }            /* the 16th-wide gap at the start of each beat */
+  .line > .ag { border-left:none; }                              /* first slot of a beat: the gap before it has the line */
+  .line > .gp.hold { background:var(--hold); }  body.nohold .line > .gp.hold { background:none; }
   .line > .sec { grid-column:1 / -1; height:20px; border-left:none; font-size:12.5px; font-weight:700; padding-left:0; }
   .line > .lab { border-left:none; color:var(--muted); font-size:11px; padding-left:0; }
   .line > .lab-ch { height:30px; align-items:flex-end; padding-bottom:4px; }
@@ -108,7 +110,7 @@
   .r-ch span { position:absolute; left:3px; bottom:3px; z-index:1; }
   .r-ch span.up { bottom:16px; }
   .r-ct { font:11px ui-monospace,Menlo,monospace; color:var(--muted); }
-  .r-ct.b1 { color:var(--ink); font-weight:700; }
+  .r-ct.b1 { color:var(--muted); }
   .r-ct { cursor:pointer; user-select:none; -webkit-user-select:none; }
   .r-ct:hover { background:var(--accent-soft); }
   .lsel { background-image:linear-gradient(rgba(31,122,114,.15),rgba(31,122,114,.15)); }
@@ -119,6 +121,10 @@
   .r-st:hover { background:var(--accent-soft); }
   .line > .r-st { height:32px; }
   .r-st .g { display:inline-block; }
+  /* a dash under every strum slot, like the paper sheets: the arrow sits on its own dash */
+  .line > .r-st { justify-content:center; padding-left:0; align-items:flex-start; padding-top:4px; box-sizing:border-box; }
+  .line > .r-st::after { content:''; position:absolute; left:2px; right:2px; bottom:2px; height:1px; background:var(--muted); }
+  .line > .r-st.dead::after { display:none; }
   .r-st .g.a { transform:scaleY(1.55); transform-origin:50% 55%; -webkit-text-stroke:.6px currentColor; }
   .r-st.bs .g { font-size:14px; }
   .r-st.bs i { font:italic 700 10px -apple-system,Helvetica,Arial,sans-serif; margin-left:1px; }
@@ -169,8 +175,9 @@
   .rl-ch { font:700 19px/1 -apple-system,Helvetica,Arial,sans-serif; color:var(--chord); padding-left:6px; }
   .rl-ch.rep { color:#d9aaa6; font-weight:600; }
   .rl-ct { font:11px ui-monospace,Menlo,monospace; color:var(--muted); padding-left:5px; }
-  .rl-ct.b1 { color:var(--ink); font-weight:700; }
+  .rl-ct.b1 { color:var(--muted); }
   .rl-st { font:700 30px/1 -apple-system,Helvetica,Arial,sans-serif; padding-left:3px; }
+  .rl-dash { height:1px; background:var(--muted); }
   .rl-st .g.a { display:inline-block; transform:scaleY(1.45); transform-origin:50% 55%; -webkit-text-stroke:.6px currentColor; }
   .rl-st.bs .g { font-size:20px; }
   .rl-st.bs i { font:italic 700 12px -apple-system,Helvetica,Arial,sans-serif; }
@@ -209,7 +216,7 @@
     .line { margin-bottom:10px; }
     .line > div { height:19px; }                              /* shorter rows on paper */
     .line > .lab-ch, .r-ch { height:22px !important; }
-    .line > .r-st { height:24px; }
+    .line > .r-st { height:26px; padding-top:2px; }
     .r-st { font-size:17px; }
     .r-w { height:22px !important; font-size:12px; }
     .r-w .sy.auto { color:var(--ink); }
@@ -223,7 +230,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">62</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">63</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -307,8 +314,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=62"></script>
-<script src="guitar.js?v=62"></script>
-<script src="app.js?v=62"></script>
+<script src="syllables.js?v=63"></script>
+<script src="guitar.js?v=63"></script>
+<script src="app.js?v=63"></script>
 </body>
 </html>
