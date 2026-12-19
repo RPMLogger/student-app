@@ -5,6 +5,13 @@
   const KEY = 'strumSing.v1', UIKEY = 'strumSing.ui';
   const uid = () => Math.random().toString(36).slice(2, 9);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // chord symbol as a lead sheet writes it: F♯m, B♭, Em<sup>7</sup>, C<sup>maj7</sup>, G<sup>7</sup>/B
+  const chordHtml = c => {
+    const m = String(c).match(/^([A-G])([#b♯♭]?)((?:m(?!aj))?)([^/]*)(\/.*)?$/);
+    if (!m) return esc(c);
+    const acc = { '#': '♯', b: '♭' }[m[2]] || m[2], bass = m[5] ? esc(m[5].replace(/^\/([A-G])#/, '/$1♯').replace(/^\/([A-G])b/, '/$1♭')) : '';
+    return m[1] + acc + m[3] + (m[4] ? `<sup>${esc(m[4])}</sup>` : '') + bass;
+  };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const PRESETS = {
@@ -43,6 +50,16 @@
   const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vVoice: 100, view: 'sheet', zoom: 28, melody: true },
     JSON.parse(localStorage.getItem(UIKEY) || '{}'));
   ui.sel = null; ui.from = 'all'; ui.mark = null;
+  // the left panel (song editor) can be folded away to give the song the whole window
+  function setSide(open) {
+    document.body.classList.toggle('sideClosed', !open);
+    $('sideTog').textContent = open ? '◀' : '▶ Edit';
+    $('sideTog').title = open ? 'Hide the song editor' : 'Show the song editor';
+    ui.sideClosed = !open; saveUi();
+    window.dispatchEvent(new Event('resize'));
+  }
+  $('sideTog').addEventListener('click', e => { e.currentTarget.blur(); setSide(!!ui.sideClosed); });
+  setSide(!ui.sideClosed);
   let song;
 
   function newSection(name, n) { return { id: uid(), name, nbars: n, chords: '', bars: [], lyrics: '', place: [] }; }
@@ -301,18 +318,19 @@
       list.map((p, i) => `<option value="${i}"${i === hit ? ' selected' : ''}>${esc(p.n)}</option>`).join('');
     $('twoBar').checked = song.pattern.length === 2;
     const CT = counts(), st = song.six || song.pattern.some(odd16) ? 1 : 2;
+    // like the Sheet: every beat / bar line has a 16th of space before and after it (the gap column draws the line)
+    const gap = (x, row) => x % 4 ? '' : `<div class="gp ${x === 0 ? 'bar' : 'beat'}${row}"></div>`;
     let h = '';
-    song.pattern.forEach((bar, bi) => {
-      for (let x = 0; x < spb; x += st) h += `<div class="${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${x % 4 === 0 ? ' b' : ''}">${CT[x]}</div>`;
+    song.pattern.forEach((bar, bi) => {   // each bar on its own row (2 bars side by side would be too narrow)
+      for (let x = 0; x < spb; x += st) h += gap(x, '') + `<div class="${x % 4 === 0 ? 'ag b' : ''}">${CT[x]}</div>`;
+      h += '<div class="gp bar"></div>';
+      for (let x = 0; x < spb; x += st)
+        h += gap(x, ' gc') + `<div class="c${x % 4 === 0 ? ' ag' : ''}" data-b="${bi}" data-x="${x}">${strumHtml(bar[x], bar[x] !== '-' && patAccBar(bi) >> x & 1)}</div>`;
+      h += '<div class="gp bar gc"></div>';
     });
-    song.pattern.forEach((bar, bi) => {
-      for (let x = 0; x < spb; x += st) {
-        const end = x === spb - st && bi === song.pattern.length - 1 ? ' end' : '';
-        h += `<div class="c ${x === 0 ? 'bar' : x % 4 === 0 ? 'beat' : ''}${end}" data-b="${bi}" data-x="${x}">${strumHtml(bar[x], bar[x] !== '-' && patAccBar(bi) >> x & 1)}</div>`;
-      }
-    });
-    const g = $('patGrid');
-    g.className = 'pg'; g.style.gridTemplateColumns = `repeat(${spb / st * song.pattern.length}, 1fr)`;
+    const g = $('patGrid'), gw = st === 1 ? 2 : 1;
+    g.className = 'pg';
+    g.style.gridTemplateColumns = `repeat(${spb / 4}, minmax(0,${gw}fr)${' minmax(0,1fr)'.repeat(4 / st)}) minmax(0,${gw}fr)`;
     g.innerHTML = h;
   }
   function secInfo(sec) {
@@ -393,7 +411,7 @@
           for (let x = 0; x < spb; x += st) {
             let inner = '';
             const c = ch[b][x];
-            if (c) { const up = x - last <= 3 && !lastUp; inner = `<span${up ? ' class="up"' : ''}>${esc(c)}</span>`; last = x; lastUp = up; }
+            if (c) { const up = x - last <= 3 && !lastUp; inner = `<span${up ? ' class="up"' : ''}>${chordHtml(c)}</span>`; last = x; lastUp = up; }
             if (x === 0 && ends[k] < spb) inner = `<b class="ts">${ends[k] / 4}/4</b>` + inner;
             r += gp(k, x) + `<div class="${cls(k, x)} r-ch">${inner}</div>`;
           }
@@ -460,12 +478,13 @@
         h += at(X(g0), 0, 'rl-bar', '');
         for (let x = 4; x < end; x += 4) h += at(X(g0 + x), 0, 'rl-beat', '');
         if (end < spb) h += at(X(g0) + 6, 44, 'rl-ts', `${end / 4}/4`);
-        if (!keys.includes(0) && T.chordAt[g0]) h += at(X(g0), 26, 'rl-ch rep', esc(T.chordAt[g0]));   // same chord goes on: shown grey
-        keys.forEach(x => h += at(X(g0 + x), 26, 'rl-ch', esc(ch[b][x])));
+        if (!keys.includes(0) && T.chordAt[g0]) h += at(X(g0), 26, 'rl-ch rep', chordHtml(T.chordAt[g0]));   // same chord goes on: shown grey
+        keys.forEach(x => h += at(X(g0 + x), 26, 'rl-ch', chordHtml(ch[b][x])));
         for (let x = 0; x < end; x += GR) {
           const g = g0 + x, c = sec.bars[b][x];
-          h += at(X(g), 62, 'rl-ct' + (x % 4 ? '' : ' b1'), CT[x]);
-          h += at(X(g) + 2, 114, 'rl-dash', '', `;width:${Math.max(6, Math.min(GR * PX - 6, 26))}px`);   // a dash under every slot, like the paper sheets
+          const dw = `;width:${Math.max(6, Math.min(GR * PX - 6, 26))}px`;
+          h += at(X(g) + 2, 62, 'rl-ct' + (x % 4 ? '' : ' b1'), CT[x], dw);   // count centred over its dash
+          h += at(X(g) + 2, 114, 'rl-dash', '', dw);   // a dash under every slot, like the paper sheets
           if (c !== '-') h += `<div class="rl-st${c === 'B' ? ' bs' : ''}" data-l="${T.li[g]}" style="left:${X(g)}px;top:80px">${strumHtml(c, isAcc(sec, b, x))}</div>`;
         }
       }
