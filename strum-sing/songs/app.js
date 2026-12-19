@@ -47,7 +47,7 @@
 
   /* ---------- state ---------- */
   const store = JSON.parse(localStorage.getItem(KEY) || 'null') || { songs: {}, order: [], cur: null };
-  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vVoice: 100, view: 'sheet', zoom: 28, melody: true },
+  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vVoice: 100, view: 'sheet', zoom: 28, melody: true, track: true, vTrack: 100, speed: 1 },
     JSON.parse(localStorage.getItem(UIKEY) || '{}'));
   ui.sel = null; ui.from = 'all'; ui.mark = null;
   // the left panel (song editor) can be folded away to give the song the whole window
@@ -570,6 +570,7 @@
   function renderAll() {
     song.sections.forEach(ensureBars);
     renderSongList(); renderFields(); renderPattern(); renderSections(); renderFrom(); renderPaper();
+    if (trkFor !== (song.track ? song.track.key : null)) loadTrack(); else renderTrack();
     document.body.classList.toggle('nohold', !ui.hold);
   }
   function refreshInfo(i) {
@@ -583,7 +584,9 @@
   $('bDup').addEventListener('click', () => { const s = JSON.parse(JSON.stringify(song)); s.id = uid(); s.title += ' (copy)'; addSong(s); switchSong(s.id); });
   $('bDel').addEventListener('click', () => {
     if (!confirm(`Delete "${song.title}"? This can't be undone (Export first if you want a backup).`)) return;
+    const tk = song.track && song.track.key;
     delete store.songs[song.id]; store.order = store.order.filter(id => id !== song.id);
+    if (tk && !Object.values(store.songs).some(x => x.track && x.track.key === tk)) IDB.del(tk).catch(() => {});
     if (!store.order.length) addSong(newSong());
     switchSong(store.order[0]);
   });
@@ -848,8 +851,130 @@
     const el = $('paper').querySelector('.sy.sel'); if (el) el.scrollIntoView({ block: 'nearest' });
   }
 
+
+  /* ---------- backing track ----------
+     The MP3 is kept in this browser (IndexedDB), never uploaded. The song keeps only its settings:
+     song.track = { key, name, start (seconds where bar 1 beat 1 is), bpm (the track's tempo) }. */
+  const IDB = (() => {
+    let dbp;
+    const db = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('strumSingTracks', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('tracks');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }));
+    const run = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => {
+      const t = d.transaction('tracks', mode), q = fn(t.objectStore('tracks'));
+      t.oncomplete = () => res(q.result); t.onerror = () => rej(t.error);
+    }); };
+    return { get: k => run('readonly', st => st.get(k)), put: (k, v) => run('readwrite', st => st.put(v, k)), del: k => run('readwrite', st => st.delete(k)) };
+  })();
+  let trkEl = null, trkGain = null, trkUrl = null, trkFor = null;    // trkFor = key of the track loaded in trkEl
+  function trackEl() {
+    if (!trkEl) { trkEl = new Audio(); trkEl.preload = 'auto'; trkEl.addEventListener('loadedmetadata', () => renderTrack()); }
+    return trkEl;
+  }
+  function trackReady() {                    // the backing track, when Play should follow it
+    if (!ui.track || !song.track || trkFor !== song.track.key || !trkEl || !trkEl.src) return null;
+    if (!trkGain) {                          // through Web Audio, so it shares the clock and speaker path with the strums
+      const A = Guitar.audio(); trkGain = A.createGain(); trkGain.gain.value = ui.vTrack / 100;
+      A.createMediaElementSource(trkEl).connect(trkGain).connect(A.destination);
+    }
+    return { meta: song.track, el: trkEl };
+  }
+  async function loadTrack() {
+    const m = song.track; trkFor = null;
+    if (trkEl) { trkEl.pause(); trkEl.removeAttribute('src'); trkEl.load(); }
+    if (trkUrl) { URL.revokeObjectURL(trkUrl); trkUrl = null; }
+    if (m) {
+      try {
+        const r = await IDB.get(m.key);
+        if (r && song.track === m) { trkUrl = URL.createObjectURL(r.blob); trackEl().src = trkUrl; trkFor = m.key; }
+      } catch (e) { /* no IndexedDB (private window): the song plays without its track */ }
+    }
+    renderTrack();
+  }
+  const mmss = t => isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '';
+  function renderTrack(msg) {
+    const m = song.track, have = !!(m && trkFor === m.key);
+    $('trkCtl').hidden = !have;
+    $('trkBody').innerHTML = msg ? `<div class="hint">${msg}</div>`
+      : !m ? `<div class="hint">Load an MP3 to play along with. It stays in this browser on this computer; it is not uploaded.</div>`
+      : !have ? `<div class="hint"><b>${esc(m.name)}</b> isn't in this browser. Load the file again — its settings are kept.</div>`
+      : `<div class="row"><b class="trk-n">${esc(m.name)}</b><span class="hint">${mmss(trkEl.duration)}</span></div>
+        <div class="row"><label class="fld">Bar 1 starts at (sec)<input type="number" id="trkStart" step="0.01" min="0" value="${m.start.toFixed(2)}"></label>
+          <button data-t="early" title="Bar 1 one beat earlier">◀ beat</button><button data-t="late" title="Bar 1 one beat later">beat ▶</button></div>
+        <div class="row"><label class="fld">Track tempo<input type="number" id="trkBpm" step="0.01" min="30" max="250" value="${m.bpm.toFixed(2)}"></label>
+          <button data-t="find" title="Listen to the track again and find its tempo and where bar 1 starts">Find beat</button><button data-t="del">Remove</button></div>
+        <div class="hint">Play follows the track (♩ = ${m.bpm.toFixed(2)}). Started mid-song, the track begins one bar early. Loop starts it again each time.</div>`;
+  }
+  // listen to the track: the steadiest beat grid near the song's tempo, then the first beat where the music is really playing
+  async function findBeat(arrayBuf, guess) {
+    const ab = await Guitar.audio().decodeAudioData(arrayBuf);
+    const d = ab.getChannelData(0), sr = ab.sampleRate, hop = 128, fr = sr / hop, n = Math.floor(d.length / hop);
+    const env = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let q = 0; for (let j = 0; j < hop; j++) { const v = d[i * hop + j]; q += v * v; } env[i] = Math.log(1e-6 + Math.sqrt(q / hop)); }
+    const on = new Float32Array(n); for (let i = 2; i < n; i++) on[i] = Math.max(0, env[i] - env[i - 2]);
+    const sm = new Float32Array(n); for (let i = 2; i < n - 2; i++) sm[i] = (on[i - 2] + 2 * on[i - 1] + 3 * on[i] + 2 * on[i + 1] + on[i + 2]) / 9;
+    const score = (bpm, ph) => { const P = fr * 60 / bpm; let q = 0, c = 0; for (let t = ph; t < n; t += P) { q += sm[Math.round(t)]; c++; } return q / c; };
+    const search = (lo, hi, step, best) => {
+      for (let bpm = lo; bpm <= hi; bpm += step) { const P = fr * 60 / bpm; for (let ph = 0; ph < P; ph++) { const q = score(bpm, ph); if (q > best[0]) best = [q, bpm, ph]; } }
+      return best;
+    };
+    let best = search(Math.max(30, guess - 8), guess + 8, 0.1, [-1, guess, 0]);
+    best = search(best[1] - 0.15, best[1] + 0.15, 0.01, best);
+    const bpm = best[1], B = 60 / bpm, t0 = best[2] / fr;
+    const db = [];                                         // loudness of each beat of the grid
+    for (let t = t0; t + B < d.length / sr; t += B) {
+      let q = 0, c = 0; for (let i = Math.floor(t * sr); i < (t + B) * sr; i += 4) { q += d[i] * d[i]; c++; }
+      db.push(10 * Math.log10(1e-12 + q / c));
+    }
+    const med = [...db].sort((a, b) => a - b)[db.length >> 1];
+    const k = Math.max(0, db.findIndex(v => v > med - 8));   // count-in clicks are much quieter than the band
+    return { bpm: Math.round(bpm * 100) / 100, start: Math.round((t0 + k * B) * 100) / 100 };
+  }
+  $('trkLoad').addEventListener('click', e => { e.currentTarget.blur(); $('trkFile').click(); });
+  $('trkFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    stop();
+    const same = song.track && song.track.name === f.name;       // the same file again (another computer): keep its settings
+    const key = same ? song.track.key : uid();
+    try {
+      renderTrack('Saving the track in this browser…');
+      await IDB.put(key, { blob: f, name: f.name });
+      let meta = same ? { ...song.track } : null;
+      if (!meta) { renderTrack('Listening for the beat… (a few seconds)'); meta = { key, name: f.name, ...(await findBeat(await f.arrayBuffer(), song.tempo)) }; }
+      snap(); song.track = meta; save(); await loadTrack();
+    } catch (err) { renderTrack(); alert("Couldn't use that file: " + (err && err.message || err)); }
+  });
+  $('trkBody').addEventListener('change', e => {
+    const m = song.track; if (!m) return;
+    const v = parseFloat(e.target.value); if (!isFinite(v)) { renderTrack(); return; }
+    snap();
+    if (e.target.id === 'trkStart') m.start = Math.max(0, Math.round(v * 100) / 100);
+    if (e.target.id === 'trkBpm') m.bpm = clamp(Math.round(v * 100) / 100, 30, 250);
+    save(); renderTrack(); if (playing) { stop(); togglePlay(); }
+  });
+  $('trkBody').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-t]'), m = song.track; if (!b || !m) return;
+    b.blur();
+    const t = b.dataset.t;
+    if (t === 'early' || t === 'late') { snap(); m.start = Math.max(0, Math.round((m.start + (t === 'late' ? 1 : -1) * 60 / m.bpm) * 100) / 100); save(); renderTrack(); return; }
+    if (t === 'find') {
+      stop(); renderTrack('Listening for the beat… (a few seconds)');
+      try { const r = await IDB.get(m.key), res = await findBeat(await r.blob.arrayBuffer(), m.bpm); snap(); Object.assign(m, res); save(); }
+      catch (err) { alert("Couldn't read the track: " + (err && err.message || err)); }
+      renderTrack(); return;
+    }
+    if (t === 'del') {
+      if (!confirm(`Remove the backing track "${m.name}" from this song?`)) return;
+      stop(); snap(); delete song.track; save();
+      if (!Object.values(store.songs).some(x => x.track && x.track.key === m.key)) IDB.del(m.key).catch(() => {});
+      loadTrack();
+    }
+  });
+
   /* ---------- playing ---------- */
-  let playing = false, timer = 0, raf = 0, tap = null, P0 = null;
+  let playing = false, timer = 0, raf = 0, tap = null, P0 = null, playId = 0;
   function playRange() {
     const T = timeline();
     if (ui.from === 'all') return [0, T.total];
@@ -872,7 +997,8 @@
   function stop() {
     clearInterval(timer); cancelAnimationFrame(raf);
     const wasTap = !!tap;
-    playing = false; tap = null;
+    playing = false; tap = null; playId++;
+    if (trkEl) trkEl.pause();
     Guitar.damp(Guitar.now());
     $('play').textContent = '▶ Play'; $('play').classList.remove('on'); $('tap').classList.remove('on'); $('tapInfo').textContent = '';
     nowEls.forEach(e => e.classList.remove('now')); nowEls = [];
@@ -882,46 +1008,71 @@
   function play(startBar, endBar, loop) { playSlots(startBar * SPB(), (endBar - startBar) * SPB(), loop); }
   function playSlots(from, len, loop) {
     stop();
-    const A = Guitar.audio(), T = timeline(), spb = SPB(), sx = 60 / song.tempo / 4;
+    const from0 = from, len0 = len;
+    const A = Guitar.audio(), T = timeline(), spb = SPB();
     const seq = [];                                        // the slots that sound, in order (a short bar's dead beats are skipped)
     for (let g = from; g < from + len; g++) if (!T.dead[g]) seq.push(g);
     len = seq.length;
     if (len <= 0) return;
-    const t0 = A.currentTime + 0.2 + (ui.countIn ? spb * sx : 0);
-    if (ui.countIn) for (let k = 0; k < song.beats; k++) Guitar.click(t0 - spb * sx + k * 4 * sx, k === 0);
-    let k = 0;
-    playing = true; P0 = { t0, sx, from, len, seq };
-    $('play').textContent = '■ Stop'; $('play').classList.add('on');
-    function sched() {
-      while (t0 + k * sx < A.currentTime + 0.12) {
-        if (!loop && k >= len) {
-          clearInterval(timer);
-          setTimeout(() => { if (playing) stop(); }, Math.max(0, (t0 + k * sx - A.currentTime) * 1000) + 500);
-          return;
+    const trk = trackReady();                              // with a backing track, Play follows the track's tempo and position
+    const sx = trk ? 60 / (trk.meta.bpm * ui.speed) / 4 : 60 / song.tempo / 4;
+    const again = trk && loop;                             // a track can't loop seamlessly: it starts again (one bar early) each time
+    if (trk) loop = false;
+    function run(t0) {
+      let k = 0;
+      P0 = { t0, sx, from, len, seq };
+      function sched() {
+        while (t0 + k * sx < A.currentTime + 0.12) {
+          if (!loop && k >= len) {
+            clearInterval(timer);
+            const my = playId;
+            setTimeout(() => { if (playing && my === playId) { if (again) playSlots(from0, len0, true); else stop(); } },
+              Math.max(0, (t0 + k * sx - A.currentTime) * 1000) + (again ? 0 : 500));
+            return;
+          }
+          const g = seq[k % len], t = t0 + k * sx, x = g % spb, c = T.strumAt[g];
+          if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
+          if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0);
+          if (ui.voice && T.voiceAt.has(g)) {
+            const mel = ui.melody && T.melAt[g];
+            if (mel) Guitar.sing(t, mel.map(n => ({ at: n.off * sx, m: n.m + shift(), d: n.dur * sx }))); else Guitar.ta(t);
+          }
+          k++;
         }
-        const g = seq[k % len], t = t0 + k * sx, x = g % spb, c = T.strumAt[g];
-        if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
-        if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0);
-        if (ui.voice && T.voiceAt.has(g)) {
-          const mel = ui.melody && T.melAt[g];
-          if (mel) Guitar.sing(t, mel.map(n => ({ at: n.off * sx, m: n.m + shift(), d: n.dur * sx }))); else Guitar.ta(t);
-        }
-        k++;
       }
+      timer = setInterval(sched, 25); sched();
+      let lastG = -1;
+      (function frame() {
+        if (!playing) return;
+        let el = (A.currentTime - t0) / sx;
+        if (el >= 0) {
+          if (loop) el %= len;
+          const g = seq[Math.min(Math.floor(el), len - 1)];
+          if (g !== lastG) { lastG = g; setNow(g); }
+        }
+        if (ui.view === 'roll') rollAt(T.li[from] + Math.min(el, len));   // smooth, and slides in during the count-in
+        raf = requestAnimationFrame(frame);
+      })();
     }
-    timer = setInterval(sched, 25); sched();
-    let lastG = -1;
-    (function frame() {
-      if (!playing) return;
-      let el = (A.currentTime - t0) / sx;
-      if (el >= 0) {
-        if (loop) el %= len;
-        const g = seq[Math.min(Math.floor(el), len - 1)];
-        if (g !== lastG) { lastG = g; setNow(g); }
-      }
-      if (ui.view === 'roll') rollAt(T.li[from] + Math.min(el, len));   // smooth, and slides in during the count-in
-      raf = requestAnimationFrame(frame);
-    })();
+    playing = true;
+    $('play').textContent = '■ Stop'; $('play').classList.add('on');
+    if (!trk) {
+      const t0 = A.currentTime + 0.2 + (ui.countIn ? spb * sx : 0);
+      if (ui.countIn) for (let k = 0; k < song.beats; k++) Guitar.click(t0 - spb * sx + k * 4 * sx, k === 0);
+      run(t0); return;
+    }
+    // the track starts one bar before the first slot (at bar 1 that is its own count-in)
+    const fsx = 60 / trk.meta.bpm / 4, m0 = trk.meta.start + T.li[seq[0]] * fsx, mStart = Math.max(0, m0 - spb * fsx), my = playId;
+    const el = trk.el;
+    el.playbackRate = ui.speed; el.preservesPitch = el.webkitPreservesPitch = true;
+    el.currentTime = mStart;
+    el.play().then(() => {
+      (function wait() {                                   // lock the strum clock to where the audio really is, once it moves
+        if (!playing || my !== playId) return;
+        if (el.currentTime < mStart + 0.03) { requestAnimationFrame(wait); return; }
+        run(A.currentTime + (m0 - el.currentTime) / ui.speed);
+      })();
+    }).catch(() => { if (my === playId) stop(); });
   }
   function togglePlay() {
     if (playing) { stop(); return; }
@@ -1011,6 +1162,15 @@
   });
 
   // volume sliders: 100 = normal. Stopped → letting go plays one sample
+  // backing track: on/off, volume, speed
+  $('oTrack').checked = ui.track;
+  $('oTrack').addEventListener('change', e => { ui.track = e.target.checked; saveUi(); e.target.blur(); $('vTrack').disabled = !ui.track; if (playing) { stop(); togglePlay(); } });
+  $('vTrack').value = ui.vTrack; $('vTrack').disabled = !ui.track;
+  $('vTrack').addEventListener('input', e => { ui.vTrack = +e.target.value; if (trkGain) trkGain.gain.setTargetAtTime(ui.vTrack / 100, Guitar.now(), 0.015); });
+  $('vTrack').addEventListener('change', e => { saveUi(); e.target.blur(); });
+  $('speed').value = String(ui.speed);
+  $('speed').addEventListener('change', e => { ui.speed = +e.target.value; saveUi(); e.target.blur(); if (playing) { stop(); togglePlay(); } });
+
   [['vStrum', 'strum', 'oSound'], ['vVoice', 'voice', 'oVoice']].forEach(([id, bus, box]) => {
     const r = $(id), lock = () => { r.disabled = !$(box).checked; };
     r.value = ui[id]; Guitar.vol(bus, ui[id] / 100); lock();
