@@ -889,6 +889,62 @@
     pickApply('clear');
   });
 
+  /* Restore strums from a song file (the one read off the sheet music): only sec.bars change.
+     Sections match by id, else by name, else by place; words, chords, lyrics and dots stay. */
+  let rsFile = null, rsT = 0;
+  $('bRestore').addEventListener('click', e => { e.currentTarget.blur(); $('fRestore').click(); });
+  function rsMatch(f) {
+    const used = new Set(), out = [];
+    song.sections.forEach((sec, i) => {
+      let j = f.sections.findIndex((x, k) => !used.has(k) && x.id === sec.id);
+      if (j < 0) j = f.sections.findIndex((x, k) => !used.has(k) && (x.name || '').trim().toLowerCase() === (sec.name || '').trim().toLowerCase());
+      if (j < 0 && f.sections.length === song.sections.length && !used.has(i)) j = i;
+      if (j >= 0) { used.add(j); out.push([sec, f.sections[j]]); }
+    });
+    return out;
+  }
+  $('fRestore').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const s = JSON.parse(await f.text());
+      if (!s || !Array.isArray(s.sections)) throw new Error('not a Strum & Sing song');
+      if ((s.beats || 4) !== song.beats) throw new Error(`the file is in ${s.beats || 4}/4 and this song is in ${song.beats}/4`);
+      const pairs = rsMatch(s);
+      if (!pairs.length) throw new Error('none of its sections match this song');
+      rsFile = s;
+      const miss = song.sections.length - pairs.length, odd = pairs.filter(([a, b]) => (b.bars || []).length !== a.nbars).map(([a]) => a.name);
+      const fm = s.sections.some(x => (x.acc || []).some(v => v) || (x.stc || []).some(v => v));
+      $('rsInfo').innerHTML = `From <b>${esc(s.title || f.name)}</b>: ${pairs.length} of ${song.sections.length} sections match.` +
+        (miss ? ` ${miss} stay as they are.` : '') + (odd.length ? ` Different bar count in ${esc(odd.join(', '))}: only the bars both have are restored.` : '') +
+        ` Words, chords and lyrics stay.${fm ? '' : ' The file has no accents or staccatos.'}`;
+      clearTimeout(rsT); $('rsBtns').hidden = false; $('rsBox').hidden = false;
+    } catch (err) { alert('Could not restore: ' + err.message); }
+  });
+  function rsApply(keep) {
+    const s = rsFile; rsFile = null; $('rsBox').hidden = true; if (!s) return;
+    const spb = SPB(); snap(); let nb = 0;
+    rsMatch(s).forEach(([sec, src]) => {
+      ensureBars(sec); sec.acc = sec.acc || []; sec.stc = sec.stc || [];
+      for (let b = 0; b < sec.nbars; b++) {
+        const bar = (src.bars || [])[b]; if (typeof bar !== 'string' || bar.length !== spb) continue;
+        const was = sec.bars[b] + (sec.acc[b] | 0) + '/' + (sec.stc[b] | 0);
+        sec.bars[b] = bar;
+        let hit = 0, nx = 0;                                  // marks only where a strum is (no staccato on a chuck)
+        for (let x = 0; x < spb; x++) if (bar[x] !== '-') { hit |= 1 << x; if (bar[x] !== 'X') nx |= 1 << x; }
+        const a = keep ? sec.acc[b] | 0 : (src.acc || [])[b] | 0, z = keep ? sec.stc[b] | 0 : (src.stc || [])[b] | 0;
+        sec.acc[b] = a & hit; sec.stc[b] = z & nx;
+        if (was !== bar + sec.acc[b] + '/' + sec.stc[b]) nb++;
+      }
+    });
+    save(); renderPaper();
+    $('rsInfo').textContent = nb ? `Restored ${nb} bar${nb > 1 ? 's' : ''} from the file${keep ? ', kept your accents & staccatos' : ''}. ⌘Z undoes.` : 'Nothing to change: this song already matches the file.';
+    $('rsBtns').hidden = true; $('rsBox').hidden = false;
+    clearTimeout(rsT); rsT = setTimeout(() => { $('rsBox').hidden = true; }, 8000);
+  }
+  $('rsKeep').addEventListener('click', () => rsApply(true));
+  $('rsAll').addEventListener('click', () => rsApply(false));
+  $('rsNo').addEventListener('click', () => { rsFile = null; $('rsBox').hidden = true; });
+
   // sections
   $('lyrText').addEventListener('input', e => {
     snap('lyrText'); lyrSetText(e.target.value); save(); deriveLyrics(); renderLyrBox();
