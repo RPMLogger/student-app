@@ -101,7 +101,7 @@
   let GR = 1;
   const odd16 = bar => [...bar].some((c, x) => x % 2 && c !== '-');
   function needs16() {
-    return song.sections.some(sec => sec.bars.some(odd16) || dotsOf(sec, sec.nbars * SPB()).some(d => d % 2) ||
+    return song.sections.some(sec => sec.bars.some(odd16) || chordBars(sec).some(o => Object.keys(o).some(x => x % 2)) || dotsOf(sec, sec.nbars * SPB()).some(d => d % 2) ||
       placeSec(sec).byLine.some(ln => !ln.auto && ln.pos.some(p => p % 2)));      // grey guesses don't count
   }
   function patternBar(i) { return song.pattern[i % song.pattern.length]; }
@@ -556,9 +556,12 @@
           for (let x = 0; x < spb; x += st) {
             let inner = '';
             const c = ch[b][x];
-            if (c) { const up = x - last <= 3 && !lastUp; inner = `<span${up ? ' class="up"' : ''}>${chordHtml(c)}</span>`; last = x; lastUp = up; }
+            if (c) {
+              const up = x - last <= 3 && !lastUp, sel = !printing && ui.chSel && ui.chSel.g === base + b * spb + x;
+              inner = `<span class="${up ? 'up' : ''}${sel ? ' csel' : ''}">${chordHtml(c)}</span>`; last = x; lastUp = up;
+            }
             if (x === 0 && ends[k] < spb) inner = `<b class="ts">${ends[k] / 4}/4</b>` + inner;
-            r += gp(k, x, ' gch') + `<div class="${cls(k, x)} r-ch">${inner}</div>`;   // gch: no beat line in the Chord row
+            r += gp(k, x, ' gch') + `<div class="${cls(k, x)} r-ch" data-cg="${base + b * spb + x}">${inner}</div>`;   // gch: no beat line in the Chord row
           }
         }); r += endGap + pad;
         r += `<div class="lab">Count</div>`;
@@ -924,6 +927,74 @@
     $('dlgPaste').close(); afterStructure(); renderLyrBox();
   }
 
+
+  /* ---------- chords on the sheet: click one, ← → moves it by 16ths, type to rename, Delete removes ----------
+     The Chords line stays the truth: a changed bar is written back in its shortest form (whole bar / halves / beats / eighths / 16ths). */
+  function barText(o, nb, meter) {
+    const ks = Object.keys(o).map(Number).filter(x => x < nb * 4).sort((a, b) => a - b);
+    let t;
+    if (!ks.length) t = meter ? '' : '%';
+    else if (ks.length === 1 && ks[0] === 0) t = o[0];
+    else if (nb > 2 && nb % 2 === 0 && ks.every(x => x === 0 || x === nb / 2 * 4)) t = (o[0] || '.') + ' ' + o[nb / 2 * 4];
+    else {
+      const per = [4, 2, 1].find(p => { const n = nb * 4 / p; return ks.every(x => x % p === 0) && (n >= 3 || (n === 2 && nb === 2 && p === 4)); });
+      t = Array.from({ length: nb * 4 / per }, (_, k) => o[k * per] || '.').join(' ');
+    }
+    return meter ? (meter + (t ? ' ' + t : '')) : t;
+  }
+  function setBarChords(s, b, o) {         // write one bar's chords back into the section's Chords line
+    const sec = song.sections[s];
+    const parts = sec.chords.trim().replace(/^\|/, '').replace(/\|\s*$/, '').split(/(\||\n)/);
+    if (parts.length === 1 && !parts[0].trim()) parts.length = 0;
+    while (parts.length < 2 * b + 1) { if (parts.length) parts.push('|'); parts.push(' % '); }
+    const toks = (parts[2 * b] || '').trim().split(/\s+/).filter(Boolean), meter = METER.test(toks[0] || '') ? toks[0] : '';
+    const nb = meter ? Math.min(+meter[0], song.beats) : song.beats;
+    parts[2 * b] = (b ? ' ' : '') + barText(o, nb, meter) + ' ';
+    sec.chords = parts.join('').trim();
+    const inp = document.querySelector(`.sc[data-i="${s}"] .s-chords`); if (inp) inp.value = sec.chords;
+  }
+  function chordList() {
+    const T = timeline(), spb = SPB(), out = [];
+    song.sections.forEach((sec, s) => chordBars(sec).forEach((o, b) => Object.keys(o).forEach(x =>
+      out.push({ s, b, x: +x, c: o[x], g: (T.off[s] + b) * spb + +x }))));
+    return out.sort((a, b) => a.g - b.g);
+  }
+  function slotOf(g) {                     // song slot → section, bar, 16th
+    const T = timeline(), spb = SPB();
+    let s = T.off.findIndex((o, i) => g >= o * spb && g < (o + song.sections[i].nbars) * spb); if (s < 0) return null;
+    const r = g - T.off[s] * spb; return { s, b: Math.floor(r / spb), x: r % spb };
+  }
+  function chordsDone(g) { ui.chSel = g == null ? null : { g }; save(); song.sections.forEach((_, i) => refreshInfo(i)); renderPaper(); }
+  function chordPut(g, c) {                // c = name, or null to remove the chord at g
+    const p = slotOf(g); if (!p) return;
+    const o = chordBars(song.sections[p.s])[p.b];
+    if (c) o[p.x] = c; else delete o[p.x];
+    setBarChords(p.s, p.b, o);
+  }
+  function chordMove(d) {
+    const L = chordList(), k = L.findIndex(e => e.g === (ui.chSel && ui.chSel.g)); if (k < 0) return;
+    const T = timeline(), e = L[k], lo = k ? L[k - 1].g : -1, hi = k + 1 < L.length ? L[k + 1].g : T.dead.length;
+    let g = e.g + d; while (g > lo && g < hi && T.dead[g]) g += d;   // a short bar's missing beats are skipped
+    if (g <= lo || g >= hi) return;
+    snap('chord'); chordPut(e.g, null); chordPut(g, e.c); chordsDone(g);
+  }
+  function chordEdit(cell, g, first) {     // type a chord name; Enter puts it in, empty removes it, Esc leaves it
+    const was = (chordList().find(e => e.g === g) || {}).c || '';
+    const inp = document.createElement('input');
+    inp.value = first != null ? first : was; inp.spellcheck = false;
+    inp.title = 'Chord name · Enter puts it in · empty = remove · Esc = leave it';
+    cell.appendChild(inp); inp.focus(); if (first == null) inp.select();
+    let done = false;
+    const finish = ok => {
+      if (done) return; done = true;
+      const v = inp.value.trim().replace(/\s+/g, '');
+      if (!ok || v === was || v === '.' || v === '%' || METER.test(v)) { inp.remove(); renderPaper(); return; }
+      snap(); chordPut(g, v || null); chordsDone(v ? g : null);
+    };
+    inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
+    inp.addEventListener('blur', () => finish(true));
+  }
+
   /* ---------- paper events: strums + words ---------- */
   $('paper').addEventListener('click', e => {
     const st = e.target.closest('.r-st');
@@ -940,6 +1011,14 @@
       if (ui.sound && nx !== '-' && !playing) Guitar.strum(Guitar.audio().currentTime + 0.02, timeline().chordAt[+st.dataset.g], nx, shift());
       return;
     }
+    const chc = e.target.closest('.r-ch');
+    if (chc && !chc.classList.contains('dead')) {   // chord row: click a chord = select it; click an empty spot = type a new chord there
+      const g = +chc.dataset.cg; ui.sel = null;
+      if (chc.querySelector('span')) { ui.chSel = { g }; renderPaper(); }
+      else { ui.chSel = null; renderPaper(); const c2 = $('paper').querySelector(`.r-ch[data-cg="${g}"]`); if (c2) chordEdit(c2, g, null); }
+      return;
+    }
+    if (ui.chSel) { ui.chSel = null; renderPaper(); }
     const sy = e.target.closest('.sy'), cell = e.target.closest('.r-w');
     if (cell && e.altKey) {                    // ⌥-click = add / remove a dot (sung note)
       const si = +cell.dataset.s, p = +cell.dataset.p, sec = song.sections[si], d = sec.dots || [];
@@ -965,6 +1044,8 @@
     inp.addEventListener('blur', () => finish(true));
   }
   $('paper').addEventListener('dblclick', e => {
+    const chc = e.target.closest('.r-ch');
+    if (chc && chc.querySelector('span')) { chordEdit(chc, +chc.dataset.cg, null); return; }
     const sy = e.target.closest('.sy'), cell = e.target.closest('.r-w'); if (!sy || !cell) return;
     openSylEdit(sy, cell, null);
   });
@@ -1440,6 +1521,15 @@
     if (typing) return;
     if (tap && (e.code === 'Space' || e.key === 'j' || e.key === 'f')) { e.preventDefault(); if (!e.repeat) onTap(); return; }
     if (e.code === 'Space') { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); togglePlay(); return; }
+    if (ui.chSel && !playing) {               // a chord is selected
+      const cell = $('paper').querySelector(`.r-ch[data-cg="${ui.chSel.g}"]`);
+      if (!cell || !cell.querySelector('span')) ui.chSel = null;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); chordMove(e.key === 'ArrowLeft' ? -1 : 1); return; }
+      else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); snap(); chordPut(ui.chSel.g, null); chordsDone(null); return; }
+      else if (e.key === 'Enter') { e.preventDefault(); chordEdit(cell, ui.chSel.g, null); return; }
+      else if (e.key === 'Escape') { ui.chSel = null; renderPaper(); return; }
+      else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); chordEdit(cell, ui.chSel.g, e.key); return; }
+    }
     if (e.key === 'Escape') { if (playing) stop(); else if (ui.sel) { ui.sel = null; renderPaper(); } else if (ui.mark) setMark(null); return; }
     if (e.key === 'Tab' && ui.sel) { e.preventDefault(); selStep(e.shiftKey ? -1 : 1); return; }
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ui.sel) {
