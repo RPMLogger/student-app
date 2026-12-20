@@ -160,7 +160,9 @@ window.Guitar = (() => {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
     src.connect(bp).connect(g).connect(out || master); src.start(t); src.stop(t + 0.08);
   }
-  function strum(t, chord, kind, shift, accent) {
+  /* stac = staccato: the length of a 16th in seconds (0 / omitted = let it ring). The strum sounds, then the hand
+     chokes it a moment after the last string, with the soft thud of the mute. */
+  function strum(t, chord, kind, shift, accent, stac) {
     audio();
     const sh = chord ? shape(chord) : null;
     if (kind === 'X' || !sh) { damp(t); noise(t, (kind === 'X' ? 0.3 : 0.14) * (typeof accent === 'number' ? accent : 1), kind === 'X' ? 1400 : 2200); return; }
@@ -176,6 +178,7 @@ window.Guitar = (() => {
     if (rec) lp.frequency.value = (kind === 'U' ? 9000 : kind === 'B' ? 3500 : 7000) * (boost > 1.2 ? 1.4 : 1);  // accent = brighter too
     else lp.frequency.value = kind === 'U' ? 2600 : kind === 'B' ? 1500 : 2000;
     lp.connect(master);
+    const mine = []; let last = t;
     if (rec) {                                 // recorded notes: a hand is never exactly even, so each strum varies a little
       const g0 = gap * (0.85 + Math.random() * 0.3);
       strings.forEach((x, i) => {
@@ -184,17 +187,22 @@ window.Guitar = (() => {
         const v = vol * SAMPLE_GAIN * (0.88 + Math.random() * 0.24) * (kind === 'D' && i === 0 && strings.length > 4 ? 0.8 : 1);
         src.buffer = buf; src.playbackRate.value = rate;
         g.gain.setValueAtTime(v, st);
-        src.connect(g).connect(lp); src.start(st); ringing.push(g);
+        src.connect(g).connect(lp); src.start(st); ringing.push(g); mine.push(g); last = Math.max(last, st);
       });
-      return;
+    } else {
+      strings.forEach((x, i) => {
+        const src = ctx.createBufferSource(), g = ctx.createGain(), st = t + i * gap;
+        src.buffer = pluck(x.midi);
+        g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + 0.006);   // no pick click
+        g.gain.setTargetAtTime(vol * 0.35, st + 0.05, 0.5);                                         // settles, rings softly
+        src.connect(g).connect(lp); src.start(st); ringing.push(g); mine.push(g); last = Math.max(last, st);
+      });
     }
-    strings.forEach((x, i) => {
-      const src = ctx.createBufferSource(), g = ctx.createGain(), st = t + i * gap;
-      src.buffer = pluck(x.midi);
-      g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + 0.006);   // no pick click
-      g.gain.setTargetAtTime(vol * 0.35, st + 0.05, 0.5);                                         // settles, rings softly
-      src.connect(g).connect(lp); src.start(st); ringing.push(g);
-    });
+    if (stac > 0) {                            // staccato: choke it ~a 16th after the last string (60–120 ms)
+      const cut = last + Math.max(0.06, Math.min(0.12, stac * 0.8));
+      mine.forEach(g => { g.gain.cancelScheduledValues(cut); g.gain.setTargetAtTime(0, cut, 0.012); });
+      noise(cut, 0.05 * Math.min(boost, 1.4), 1600);
+    }
   }
   function click(t, acc) {
     audio();

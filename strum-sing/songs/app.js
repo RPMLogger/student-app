@@ -106,12 +106,14 @@
   }
   function patternBar(i) { return song.pattern[i % song.pattern.length]; }
   const patAccBar = i => (song.patAcc && song.patAcc[i % song.pattern.length]) | 0;   // pattern accents: one bitmask per pattern bar
+  const patStcBar = i => (song.patStc && song.patStc[i % song.pattern.length]) | 0;   // pattern staccatos: the same, one bitmask per bar
   function ensureBars(sec) {
     const spb = SPB();
     sec.nbars = clamp(sec.nbars | 0 || 1, 1, 96);
     for (let i = 0; i < sec.nbars; i++) if (!sec.bars[i] || sec.bars[i].length !== spb) {
       sec.bars[i] = patternBar(i);                      // a bar filled from the pattern takes the pattern's accents too
       sec.acc = sec.acc || []; sec.acc[i] = patAccBar(i);
+      sec.stc = sec.stc || []; sec.stc[i] = patStcBar(i);
     }
     sec.bars.length = sec.nbars;
   }
@@ -144,7 +146,7 @@
     return out;
   }
   function timeline() {
-    const spb = SPB(), off = [], chordAt = [], strumAt = [], accAt = [], voiceAt = new Set(), dead = [], live = [], li = [];
+    const spb = SPB(), off = [], chordAt = [], strumAt = [], accAt = [], stcAt = [], voiceAt = new Set(), dead = [], live = [], li = [];
     let tot = 0, cur = null;
     song.sections.forEach(sec => {
       ensureBars(sec); off.push(tot);
@@ -155,7 +157,7 @@
         const end = barBeats(sec, b) * 4;
         for (let x = 0; x < spb; x++) {
           if (ch[b][x]) cur = ch[b][x];
-          chordAt.push(cur); strumAt.push(sec.bars[b][x] || '-'); accAt.push(isAcc(sec, b, x));
+          chordAt.push(cur); strumAt.push(sec.bars[b][x] || '-'); accAt.push(isAcc(sec, b, x)); stcAt.push(isStc(sec, b, x));
           const g = dead.length; li.push(live.length);       // li[g] = place of slot g among the played slots
           dead.push(x >= end); if (x < end) live.push(g);
         }
@@ -179,13 +181,14 @@
         });
       });
     });
-    return { off, total: tot, chordAt, strumAt, accAt, voiceAt, dead, live, li, melAt };
+    return { off, total: tot, chordAt, strumAt, accAt, stcAt, voiceAt, dead, live, li, melAt };
   }
   const shift = () => (+song.tune || 0) + (+song.capo || 0);
   const isAcc = (sec, b, x) => !!(sec.acc && (sec.acc[b] >> x & 1));      // accents: one bitmask per bar
-  function strumHtml(c, ac) {
+  const isStc = (sec, b, x) => !!(sec.stc && (sec.stc[b] >> x & 1));      // staccato: short, choked strum; same kind of bitmask
+  function strumHtml(c, ac, sc) {
     const g = c === 'B' ? '↓<i>b</i>' : (GLYPH[c] || '');
-    return g ? `<span class="g${ac ? ' a' : ''}">${g}</span>` : '';
+    return g ? `<span class="g${ac ? ' a' : ''}">${g}</span>${sc && c !== 'X' ? '<span class="sd">•</span>' : ''}` : '';
   }
 
   /* ---------- lyrics → syllables → places ---------- */
@@ -472,7 +475,7 @@
       for (let x = 0; x < spb; x += st) h += gap(x, '') + `<div class="${x % 4 === 0 ? 'ag b' : ''}">${CT[x]}</div>`;
       h += '<div class="gp bar"></div>';
       for (let x = 0; x < spb; x += st)
-        h += gap(x, ' gc') + `<div class="c${x % 4 === 0 ? ' ag' : ''}" data-b="${bi}" data-x="${x}">${strumHtml(bar[x], bar[x] !== '-' && patAccBar(bi) >> x & 1)}</div>`;
+        h += gap(x, ' gc') + `<div class="c${x % 4 === 0 ? ' ag' : ''}" data-b="${bi}" data-x="${x}">${strumHtml(bar[x], bar[x] !== '-' && patAccBar(bi) >> x & 1, patStcBar(bi) >> x & 1)}</div>`;
       h += '<div class="gp bar gc"></div>';
     });
     const g = $('patGrid'), gw = st === 1 ? 2 : 1;
@@ -526,7 +529,7 @@
     const per = printing && st === 2 ? 4 : 2;  // bars per line: 4 on paper (8th grid fits), 2 on screen
     $('oSix').checked = st === 1; $('oSix').disabled = need;
     $('melBox').hidden = !hasMel();             // the Melody switch shows only for songs with notes
-    const legend = `<div class="legend">↓ down · ↑ up · long arrow = accent (play it louder) · small ↓b = bass note / low strings · × chuck (muted) · shading = syllable held · ● = a sung note still waiting for its syllable</div>`;
+    const legend = `<div class="legend">↓ down · ↑ up · long arrow = accent (play it louder) · arrow with a dot • = staccato (strum, then stop it short) · small ↓b = bass note / low strings · × chuck (muted) · shading = syllable held · ● = a sung note still waiting for its syllable</div>`;
     let h = `<h1>${esc(song.title || 'Untitled')}</h1><div class="meta">${metaText()}</div>`;
     if (printing) h += legend;                  // on paper the key goes under the title, not alone on a last page
     if (!song.sections.length) h += `<div class="empty">Add a section on the left.</div>`;
@@ -569,8 +572,8 @@
         r += `<div class="lab">Strum</div>`;
         bars.forEach((b, k) => {
           for (let x = 0; x < spb; x += st) {
-            const c = sec.bars[b][x], ac = c !== '-' && isAcc(sec, b, x);
-            r += gp(k, x) + `<div class="${cls(k, x)} r-st${c === 'B' ? ' bs' : ''}${ac ? ' acc' : ''}" data-s="${si}" data-b="${b}" data-x="${x}" data-g="${base + b * spb + x}">${strumHtml(c, ac)}</div>`;
+            const c = sec.bars[b][x], ac = c !== '-' && isAcc(sec, b, x), sc = c !== '-' && isStc(sec, b, x);
+            r += gp(k, x) + `<div class="${cls(k, x)} r-st${c === 'B' ? ' bs' : ''}${ac ? ' acc' : ''}" data-s="${si}" data-b="${b}" data-x="${x}" data-g="${base + b * spb + x}">${strumHtml(c, ac, sc)}</div>`;
           }
         }); r += endGap + pad;
         r += `<div class="lab">Words</div>`;
@@ -634,7 +637,7 @@
           const dw = `;width:${Math.max(5, Math.min(GR * PX - 8, 14))}px`;   // short dash under the arrow
           h += at(X(g) + 4, 62, 'rl-ct' + (x % 4 ? '' : ' b1'), CT[x], dw);   // count centred over its dash
           h += at(X(g) + 4, 114, 'rl-dash', '', dw);   // a dash under every slot, like the paper sheets
-          if (c !== '-') h += `<div class="rl-st${c === 'B' ? ' bs' : ''}" data-l="${T.li[g]}" style="left:${X(g)}px;top:80px">${strumHtml(c, isAcc(sec, b, x))}</div>`;
+          if (c !== '-') h += `<div class="rl-st${c === 'B' ? ' bs' : ''}" data-l="${T.li[g]}" style="left:${X(g)}px;top:80px">${strumHtml(c, isAcc(sec, b, x), isStc(sec, b, x))}</div>`;
         }
       }
       const lastEnd = [-1e9, -1e9], taken = new Set();
@@ -776,20 +779,22 @@
   // pattern
   $('preset').addEventListener('change', e => {
     const i = +e.target.value; if (i < 0) return;
-    snap(); song.pattern = PRESETS[song.beats][i].p.slice(); song.patAcc = []; save(); renderPattern();
+    snap(); song.pattern = PRESETS[song.beats][i].p.slice(); song.patAcc = []; song.patStc = []; save(); renderPattern();
   });
   $('twoBar').addEventListener('change', e => {
-    const a = patAccBar(0);
+    const a = patAccBar(0), z = patStcBar(0);
     snap(); song.pattern = e.target.checked ? [song.pattern[0], song.pattern[0]] : [song.pattern[0]];
-    song.patAcc = e.target.checked ? [a, a] : [a]; save(); renderPattern();
+    song.patAcc = e.target.checked ? [a, a] : [a]; song.patStc = e.target.checked ? [z, z] : [z]; save(); renderPattern();
   });
-  // pattern slots cycle through accented ↓ / ↑ too (long arrow = play it louder); ⇧-click toggles the accent alone
+  // pattern slots cycle through accented ↓ / ↑ too (long arrow = play it louder); ⇧-click toggles the accent alone,
+  // ⌥-click the staccato (dot = short, choked strum)
   const PCYCLE = [['-', 0], ['D', 0], ['D', 1], ['U', 0], ['U', 1], ['B', 0], ['X', 0]];
   $('patGrid').addEventListener('click', e => {
     const c = e.target.closest('.c'); if (!c) return;
     const b = +c.dataset.b, x = +c.dataset.x, bar = song.pattern[b], bit = 1 << x;
-    let nx = bar[x], ac = patAccBar(b) & bit ? 1 : 0;
-    if (e.shiftKey) { if (nx === '-') return; ac ^= 1; }
+    let nx = bar[x], ac = patAccBar(b) & bit ? 1 : 0, sc = patStcBar(b) & bit ? 1 : 0;
+    if (e.altKey) { if (nx === '-' || nx === 'X') return; sc ^= 1; }
+    else if (e.shiftKey) { if (nx === '-') return; ac ^= 1; }
     else {
       const k = PCYCLE.findIndex(([s, a]) => s === nx && a === (nx === 'D' || nx === 'U' ? ac : 0));
       [nx, ac] = PCYCLE[(k + 1) % PCYCLE.length];
@@ -798,8 +803,10 @@
     song.pattern[b] = bar.slice(0, x) + nx + bar.slice(x + 1);
     song.patAcc = song.pattern.map((_, i) => patAccBar(i));
     song.patAcc[b] = ac ? song.patAcc[b] | bit : song.patAcc[b] & ~bit;
+    song.patStc = song.pattern.map((_, i) => patStcBar(i));
+    song.patStc[b] = sc ? song.patStc[b] | bit : song.patStc[b] & ~bit;
     save(); renderPattern();
-    if (ui.sound && nx !== '-') Guitar.strum(Guitar.audio().currentTime + 0.02, firstChord(), nx, shift(), ac ? 1.7 : undefined);
+    if (ui.sound && nx !== '-') Guitar.strum(Guitar.audio().currentTime + 0.02, firstChord(), nx, shift(), ac ? 1.7 : undefined, sc ? 15 / song.tempo : 0);
   });
   function firstChord() { const T = timeline(); return T.chordAt.find(Boolean) || 'G'; }
   $('applyAll').addEventListener('click', () => {
@@ -811,7 +818,7 @@
     for (let rep = 0; rep < (song.pattern.length === 1 ? 2 : 1); rep++) song.pattern.forEach((bar, bi) => {
       for (let x = 0; x < spb; x++) {
         if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
-        if (bar[x] !== '-') Guitar.strum(t, ch, bar[x], shift(), patAccBar(bi) >> x & 1 ? 1.7 : x === 0);
+        if (bar[x] !== '-') Guitar.strum(t, ch, bar[x], shift(), patAccBar(bi) >> x & 1 ? 1.7 : x === 0, patStcBar(bi) >> x & 1 ? sx : 0);
         t += sx;
       }
     });
@@ -998,6 +1005,13 @@
   /* ---------- paper events: strums + words ---------- */
   $('paper').addEventListener('click', e => {
     const st = e.target.closest('.r-st');
+    if (st && e.altKey) {                      // ⌥-click a strum = staccato on / off (dot: short, choked)
+      const b = +st.dataset.b, x = +st.dataset.x, sec = song.sections[+st.dataset.s], c = sec.bars[b][x];
+      if (c === '-' || c === 'X') return;
+      snap(); sec.stc = sec.stc || []; sec.stc[b] = (sec.stc[b] | 0) ^ (1 << x); save(); renderPaper();
+      if (ui.sound && !playing) Guitar.strum(Guitar.audio().currentTime + 0.02, timeline().chordAt[+st.dataset.g], c, shift(), isAcc(sec, b, x) ? 1.7 : undefined, isStc(sec, b, x) ? 15 / song.tempo : 0);
+      return;
+    }
     if (st && e.shiftKey) {                    // ⇧-click a strum = accent on / off
       const si = +st.dataset.s, b = +st.dataset.b, x = +st.dataset.x, sec = song.sections[si];
       if (sec.bars[b][x] === '-') return;
@@ -1313,7 +1327,7 @@
           }
           const g = seq[k % len], t = t0 + k * sx, x = g % spb, c = T.strumAt[g];
           if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
-          if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0);
+          if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0, T.stcAt[g] ? sx : 0);
           if (ui.voice && T.voiceAt.has(g)) {
             const mel = ui.melody && T.melAt[g];
             if (mel) Guitar.sing(t, mel.map(n => ({ at: n.off * sx, m: n.m + shift(), d: n.dur * sx }))); else Guitar.ta(t);

@@ -15,6 +15,7 @@ Song files live in `Claude Code Folder/strum-sing-songs/`, which also holds each
 | `tune`, `capo` | half steps: tuning (0, -1, -2) and capo fret. Chords **and melody** shift by `tune + capo` |
 | `pattern` | strum pattern: one 16-character string per bar (1 or 2 bars) |
 | `patAcc` | accents in the pattern: one bitmask per pattern bar (bit *x* = slot *x*). Copied into a section's `acc` when the pattern fills its bars |
+| `patStc` | staccatos in the pattern, the same way; copied into `stc` |
 | `six` | `true` = always show the e/a (16th) columns |
 | `melShift` | half steps from the sheet's key to the chords' key (sheet in F, chords in D → `-3`). Only used by `dotPitch` |
 | `sections` | list of sections, in play order |
@@ -27,6 +28,7 @@ Song files live in `Claude Code Folder/strum-sing-songs/`, which also holds each
 | `chords` | `D \| A \| G G/F# \| ...`, one cell per bar. One chord = whole bar; two = halves; `G . . D` = one per beat; `%` or empty = chord carries on. **Short bar:** start the cell with the time, e.g. `2/4` or `2/4 A7` |
 | `bars` | strums, one 16-character string per bar: `D` down, `U` up, `B` bass, `X` chuck, `-` none |
 | `acc` | accents: one bitmask per bar (bit *x* = slot *x*) |
+| `stc` | staccatos (short, choked strums): one bitmask per bar, like `acc` |
 | `lyrics` | one sung line per line; hyphens split syllables (`bet-ter`). Syllables fill the dots in order |
 | `place` | hand-placed words per line (`null` = follows the dots) |
 | `dots` | sung-note start slots, counted from the section's start (bar × 16 + slot) |
