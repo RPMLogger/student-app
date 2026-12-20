@@ -512,6 +512,7 @@
       song.sections.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s.name)}</option>`).join('');
     if (ui.from !== 'all' && +ui.from >= song.sections.length) ui.from = 'all';
     $('from').value = ui.from;
+    renderPickTo();
   }
 
   /* ---------- render: the paper ---------- */
@@ -722,7 +723,7 @@
   function renderAll() {
     song.sections.forEach(ensureBars);
     lyrSig = null; deriveLyrics(); renderLyrBox();
-    renderSongList(); renderFields(); renderPattern(); renderSections(); renderFrom(); renderPaper();
+    renderSongList(); renderFields(); renderPattern(); renderPick(); renderSections(); renderFrom(); renderPaper();
     if (trkFor !== (song.track ? song.track.key : null)) loadTrack(); else renderTrack();
     document.body.classList.toggle('nohold', !ui.hold);
   }
@@ -769,7 +770,7 @@
   $('fBeats').addEventListener('change', e => {
     snap(); song.beats = +e.target.value; song.pattern = PRESETS[song.beats][0].p.slice();
     song.sections.forEach(s => { s.bars = []; s.acc = []; ensureBars(s); });
-    ui.mark = null; save(); renderPattern(); renderPaper();
+    ui.mark = null; save(); renderPattern(); renderPick(); renderPaper();
   });
   function setTempo(v) {
     v = clamp(v | 0 || 80, 40, 220); snap('tempo'); song.tempo = v; save();
@@ -823,6 +824,69 @@
       }
     });
     setTimeout(() => Guitar.damp(Guitar.now()), (t - A.currentTime) * 1000 + 300);
+  });
+
+  /* ---------- accents / staccatos by place: tick places in the bar (1 e & a …), and every strum on those places gets the mark.
+     The strums themselves don't change, so a song read off a chart keeps its strums. ---------- */
+  const pc = v => { let n = 0; for (v >>>= 0; v; v >>>= 1) n += v & 1; return n; };
+  ui.pick = Object.assign({ acc: 0, stc: 0 }, ui.pick); if (ui.pickKind !== 'stc') ui.pickKind = 'acc';
+  function renderPick() {
+    const spb = SPB(), CT = counts(), k = ui.pickKind, m = ui.pick[k] | 0, mark = k === 'acc' ? '&gt;' : '•';
+    const gap = (x, row) => x % 4 ? '' : `<div class="gp ${x === 0 ? 'bar' : 'beat'}${row}"></div>`;
+    let h = '';
+    for (let x = 0; x < spb; x++) h += gap(x, '') + `<div class="${x % 4 === 0 ? 'ag b' : ''}">${CT[x]}</div>`;
+    h += '<div class="gp bar"></div>';
+    for (let x = 0; x < spb; x++) h += gap(x, ' gc') + `<div class="c${x % 4 === 0 ? ' ag' : ''}${m >> x & 1 ? ' on' : ''}" data-x="${x}" title="${CT[x]}">${m >> x & 1 ? mark : '·'}</div>`;
+    h += '<div class="gp bar gc"></div>';
+    const g = $('pkGrid'); g.className = 'pg';
+    g.style.gridTemplateColumns = `repeat(${spb / 4}, minmax(0,2fr)${' minmax(0,1fr)'.repeat(4)}) minmax(0,2fr)`;
+    g.innerHTML = h;
+    $('pkAcc').classList.toggle('on', k === 'acc'); $('pkStc').classList.toggle('on', k === 'stc');
+    pickNote();
+  }
+  function renderPickTo() {
+    const v = $('pkTo').value;
+    $('pkTo').innerHTML = `<option value="all">Whole song</option>` + song.sections.map((s, i) => `<option value="${s.id}">${i + 1}. ${esc(s.name)}</option>`).join('');
+    $('pkTo').value = [...$('pkTo').options].some(o => o.value === v) ? v : 'all';
+  }
+  function pickNote(msg) {
+    const el = $('pkInfo'), k = ui.pickKind, names = [...Array(SPB()).keys()].filter(x => ui.pick[k] >> x & 1).map(x => (x >> 2) + 1 + (x % 4 ? counts()[x] : ''));   // 1, 1e, 1&, 1a, 2 …
+    el.classList.toggle('warn', !!msg && /^Tick/.test(msg));
+    el.innerHTML = msg ? esc(msg) : (names.length
+      ? `Ticked: <b>${esc(names.join(' '))}</b> · <b>Add</b> puts ${k === 'acc' ? 'an accent' : 'a staccato'} on every strum there. Your strums stay as they are.`
+      : `Click the places in the bar (1 e &amp; a …) that get ${k === 'acc' ? 'an accent' : 'a staccato'}, then <b>Add</b>. Your strums stay as they are.`);
+  }
+  $('pkAcc').addEventListener('click', e => { e.currentTarget.blur(); ui.pickKind = 'acc'; saveUi(); renderPick(); });
+  $('pkStc').addEventListener('click', e => { e.currentTarget.blur(); ui.pickKind = 'stc'; saveUi(); renderPick(); });
+  $('pkGrid').addEventListener('click', e => {
+    const c = e.target.closest('.c'); if (!c) return;
+    ui.pick[ui.pickKind] ^= 1 << +c.dataset.x; saveUi(); renderPick();
+  });
+  function pickApply(op) {
+    const k = ui.pickKind, spb = SPB(), m = ui.pick[k] & ((1 << spb) - 1), to = $('pkTo').value;
+    if (op !== 'clear' && !m) { pickNote('Tick a place first (click 1, &, 2 …).'); return; }
+    const secs = to === 'all' ? song.sections : song.sections.filter(s => s.id === to);
+    snap(); let n = 0;
+    secs.forEach(sec => {
+      ensureBars(sec); sec[k] = sec[k] || [];
+      for (let b = 0; b < sec.nbars; b++) {
+        let can = 0; const bar = sec.bars[b], end = barBeats(sec, b) * 4;      // only places that have a strum (a chuck can't be staccato)
+        for (let x = 0; x < end; x++) if (bar[x] !== '-' && !(k === 'stc' && bar[x] === 'X')) can |= 1 << x;
+        const old = sec[k][b] | 0, nw = op === 'add' ? old | (m & can) : op === 'remove' ? old & ~m : 0;
+        n += pc((nw ^ old) & can) + (op === 'add' ? 0 : pc((nw ^ old) & ~can)); sec[k][b] = nw;
+      }
+    });
+    save(); renderPaper();
+    const what = k === 'acc' ? 'accent' : 'staccato', where = to === 'all' ? 'the whole song' : secs[0] ? secs[0].name : '';
+    pickNote(n ? `${op === 'add' ? 'Added' : 'Took off'} ${n} ${what}${n > 1 ? 's' : ''} in ${where}. ⌘Z undoes.` : `Nothing changed in ${where}${op === 'add' ? ': no strums on those places, or they are marked already' : ''}.`);
+  }
+  $('pkAdd').addEventListener('click', e => { e.currentTarget.blur(); pickApply('add'); });
+  $('pkDel').addEventListener('click', e => { e.currentTarget.blur(); pickApply('remove'); });
+  $('pkClr').addEventListener('click', e => {
+    e.currentTarget.blur();
+    const to = $('pkTo').value, where = to === 'all' ? 'the whole song' : (song.sections.find(s => s.id === to) || {}).name;
+    if (!confirm(`Take every ${ui.pickKind === 'acc' ? 'accent' : 'staccato'} off ${where}? (⌘Z undoes)`)) return;
+    pickApply('clear');
   });
 
   // sections
@@ -1394,9 +1458,54 @@
     if (m.b != null) for (let g = m.a * 4; g < end * 4 + 4; g++) (nowMap[g] || []).forEach(e => e.classList.add('lsel'));
     (nowMap[m.a * 4] || []).forEach(e => e.classList.add('lstart'));
     const n = m.b != null ? m.b - m.a + 1 : 0;
+    let cp = '';                                       // copy / paste strums: the marked stretch is copied; a start beat or a stretch is where it goes
+    if (n) cp += ` <button data-cp="copy" title="Copy the strums of these ${n} beats, with their accents and staccatos (⌘C)">Copy strums</button>`;
+    if (clip) {
+      const reps = n ? n / clip.beats : 1, x = reps === 1 ? '' : ` ${Math.round(reps * 10) / 10}×`;
+      const to = n ? `into these ${n} beats` : `from here (${clip.beats} beats)`;
+      cp += ` <span class="hint">copied ${clip.beats} beat${clip.beats > 1 ? 's' : ''}:</span>` +
+        ` <button data-cp="paste" title="Paste the copied strums ${to}, with their accents and staccatos (⌘V)">Paste${x}</button>` +
+        ` <button data-cp="marks" title="Keep the strums that are here; paste only the copied accents and staccatos ${to}">Paste accents &amp; staccatos only${x}</button>`;
+    }
     info.innerHTML = (m.b != null
       ? `Loop <b>${n} beat${n > 1 ? 's' : ''}</b>: ${esc(beatName(m.a))} → ${esc(beatName(m.b).replace(/^.* · bar/, 'bar'))}`
-      : `Start: <b>${esc(beatName(m.a))}</b>`) + ` <button id="markX" title="Clear (Esc)">✕</button>`;
+      : `Start: <b>${esc(beatName(m.a))}</b>`) + cp + ` <button id="markX" title="Clear (Esc)">✕</button>`;
+  }
+  /* ---------- copy / paste strums (strums only: never chords, words or dots) ---------- */
+  let clip = null;                                     // { beats, st: [{ c, a, s }] } = the copied played slots, in order
+  function secAt(T, g) {                               // song slot → section, bar, 16th (with this timeline)
+    const spb = SPB(); let s = 0;
+    while (s + 1 < T.off.length && T.off[s + 1] * spb <= g) s++;
+    const r = g - T.off[s] * spb; return { s, b: Math.floor(r / spb), x: r % spb };
+  }
+  function copyStrums() {
+    const m = ui.mark; if (!m || m.b == null) return;
+    const T = timeline(), st = [];
+    for (let g = m.a * 4; g < (m.b + 1) * 4 && g < T.dead.length; g++) if (!T.dead[g]) st.push({ c: T.strumAt[g], a: T.accAt[g], s: T.stcAt[g] });
+    if (!st.length) return;
+    clip = { beats: m.b - m.a + 1, st };
+    markPaint();
+  }
+  function pasteStrums(onlyMarks) {
+    const m = ui.mark; if (!clip || !m) return;
+    const T = timeline(), a = m.a * 4, end = m.b != null ? (m.b + 1) * 4 : T.dead.length, gs = [];
+    for (let g = a; g < end && g < T.dead.length; g++) {
+      if (T.dead[g]) continue;
+      if (m.b == null && gs.length >= clip.st.length) break;   // a start beat: paste it once
+      gs.push(g);
+    }
+    if (!gs.length) return;
+    snap();
+    gs.forEach((g, i) => {
+      const src = clip.st[i % clip.st.length], p = secAt(T, g), sec = song.sections[p.s], bit = 1 << p.x;
+      sec.acc = sec.acc || []; sec.stc = sec.stc || [];
+      let c = sec.bars[p.b][p.x];
+      if (!onlyMarks) { c = src.c; sec.bars[p.b] = sec.bars[p.b].slice(0, p.x) + c + sec.bars[p.b].slice(p.x + 1); }
+      const ac = src.a && c !== '-', sc = src.s && c !== '-' && c !== 'X';
+      sec.acc[p.b] = ac ? (sec.acc[p.b] | 0) | bit : (sec.acc[p.b] | 0) & ~bit;
+      sec.stc[p.b] = sc ? (sec.stc[p.b] | 0) | bit : (sec.stc[p.b] | 0) & ~bit;
+    });
+    save(); renderPaper();
   }
   /* ---------- accents: copy one bar's accents through ---------- */
   function accPaint() {
@@ -1444,7 +1553,12 @@
     const moved = ctDrag.moved; ctDrag = null;
     if (moved) setMark(ui.mark);                        // restarts playback on the new loop if it was playing
   });
-  $('markInfo').addEventListener('click', e => { if (e.target.id === 'markX') setMark(null); });
+  $('markInfo').addEventListener('click', e => {
+    if (e.target.id === 'markX') { setMark(null); return; }
+    const a = e.target.dataset && e.target.dataset.cp; if (!a) return;
+    e.target.blur();
+    if (a === 'copy') copyStrums(); else pasteStrums(a === 'marks');
+  });
 
   $('play').addEventListener('click', e => { e.currentTarget.blur(); togglePlay(); });
   $('from').addEventListener('change', e => { ui.from = e.target.value; ui.mark = null; markPaint(); e.target.blur(); if (playing) togglePlay(); });
@@ -1533,7 +1647,10 @@
     const words = t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && /^(text|search|)$/.test(t.type));
     if (e.code === 'Space' && !tap && typing && !words) { e.preventDefault(); t.blur(); togglePlay(); return; }
     if (typing) return;
-    if (tap && (e.code === 'Space' || e.key === 'j' || e.key === 'f')) { e.preventDefault(); if (!e.repeat) onTap(); return; }
+    if ((e.metaKey || e.ctrlKey) && ui.mark && !tap && (e.code === 'KeyC' || e.code === 'KeyV')) {   // copy / paste the marked stretch's strums (⌥⌘V = accents & staccatos only)
+      e.preventDefault(); if (e.code === 'KeyC') copyStrums(); else pasteStrums(e.altKey); return;
+    }
+    if (tap &&(e.code === 'Space' || e.key === 'j' || e.key === 'f')) { e.preventDefault(); if (!e.repeat) onTap(); return; }
     if (e.code === 'Space') { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); togglePlay(); return; }
     if (ui.chSel && !playing) {               // a chord is selected
       const cell = $('paper').querySelector(`.r-ch[data-cg="${ui.chSel.g}"]`);
