@@ -1300,7 +1300,9 @@
     if (!ui.track || !song.track || trkFor !== song.track.key || !trkBuf) return null;
     const A = Guitar.audio();
     if (!trkGain) { trkGain = A.createGain(); trkGain.gain.value = ui.vTrack / 100; trkGain.connect(A.destination); }
-    if (!vocGain) { vocGain = A.createGain(); vocGain.gain.value = ui.vVocal / 100; vocGain.connect(trkGain); }   // under Track: Track sets both
+    // practice track: the slider by Track is the band's volume, Vocal is the singer's: each on its own,
+    // so band down + vocal up = the singer alone (the Track tick still turns the whole recording on/off)
+    if (!vocGain) { vocGain = A.createGain(); vocGain.gain.value = ui.vVocal / 100; vocGain.connect(A.destination); }
     return { meta: song.track, sync: trkSync };
   }
   async function loadTrack() {
@@ -1326,6 +1328,9 @@
     }
     renderTrack();
     $('vocCtl').hidden = !vocBuf;
+    // with a separate vocal, the Track slider only moves the band: say so
+    const tl = $('oTrack').parentNode; tl.lastChild.textContent = vocBuf ? ' Band' : ' Track';
+    $('vTrack').title = vocBuf ? 'Band volume (all the way left = the singer alone)' : 'Track volume (middle = normal)';
     if (ui.view === 'roll') renderRoll();
   }
   function prepSlow(sp) { slowBuf(sp); if (vocBuf) slowBuf(sp, 'vocal'); }
@@ -1396,7 +1401,7 @@
     const lo = Math.round(Math.min(...bpm)), hi = Math.round(Math.max(...bpm)), at = s => `${mmss(s)}.${Math.floor(s * 10 % 10)}`;
     return `<div class="row"><b class="trk-n">${esc(trkSync.recording || m.name)}</b><span class="hint">${mmss(trkBuf.duration)}</span></div>
       <div class="hint">Practice track: band${vocBuf ? ' + vocal' : ''}, synced to the recording's own beat — bar 1 at ${at(B[0])}, the band plays ${lo === hi ? '♩ = ' + lo : lo + '–' + hi + ' BPM'}.
-        Play, the metronome, strums and the roll follow it. ${vocBuf ? '<b>Vocal</b> on the play bar turns the singer down or off.' : ''}</div>
+        Play, the metronome, strums and the roll follow it. ${vocBuf ? 'On the play bar, <b>Band</b> and <b>Vocal</b> each have their own volume: Vocal down = sing it yourself, Band down = the singer alone.' : ''}</div>
       <div class="row"><button data-t="del">Remove</button></div>`;
   }
   // listen to the track: the steadiest beat grid near the song's tempo, then the first beat where the music is really playing
