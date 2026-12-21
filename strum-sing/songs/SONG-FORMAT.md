@@ -20,6 +20,13 @@ Song files live in `Claude Code Folder/strum-sing-songs/`, which also holds each
 | `melShift` | half steps from the sheet's key to the chords' key (sheet in F, chords in D → `-3`). Only used by `dotPitch` |
 | `sections` | list of sections, in play order |
 
+`track` (set by the app, not by hand): the song's backing track. The audio itself stays in the browser (IndexedDB), never in the file.
+`{ key, name, start, bpm }` for a plain MP3 (one steady tempo). A **practice track** made by `scripts/strum-prep` adds
+`synced: true, vocal: true`: Play then follows the recording's own beat (a band that speeds up and slows down), and the
+singer has a separate **Vocal** volume. Make one on the Mac:
+`scripts/strum-prep/strum-prep "Song.mp3" "Song.strumsing.json"` (first time: `scripts/strum-prep/setup.sh`), then
+**Load track…** and pick the three files it writes (band, vocal, `.sync.json`) together.
+
 ## Section
 
 | Field | Meaning |

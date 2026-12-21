@@ -47,7 +47,7 @@
 
   /* ---------- state ---------- */
   const store = JSON.parse(localStorage.getItem(KEY) || 'null') || { songs: {}, order: [], cur: null };
-  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vVoice: 100, view: 'sheet', zoom: 28, melody: true, track: true, vTrack: 100, speed: 1 },
+  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vVoice: 100, view: 'sheet', zoom: 28, melody: true, track: true, vTrack: 100, vVocal: 100, vline: true, speed: 1 },
     JSON.parse(localStorage.getItem(UIKEY) || '{}'));
   ui.sel = null; ui.from = 'all'; ui.mark = null;
   // the left panel (song editor) can be folded away to give the song the whole window
@@ -667,6 +667,18 @@
       dotsOf(sec, S).forEach(p => { if (!taken.has(p)) h += at(X(base + p), 132, 'rl-dot', ''); });
     });
     h += at(T.live.length * PX, 0, 'rl-bar', '');
+    // practice track: the singer's real pitch, drawn through the melody lane (same height scale as the written notes)
+    const vpts = trkSync && trkFor === (song.track && song.track.key) && trkSync.voice && trkSync.voice.pts;
+    $('vlineBox').hidden = !(mel && vpts);
+    if (mel && vpts && ui.vline) {
+      let d = '', pen = false;
+      for (const p of vpts) {
+        if (!p || p[1] < mel.lo - 3 || p[1] > mel.hi + 3) { pen = false; continue; }
+        d += (pen ? 'L' : 'M') + (p[0] * PX).toFixed(1) + ' ' + ((mel.hi - p[1]) * mel.row + 4).toFixed(1);
+        pen = true;
+      }
+      h += `<svg class="rl-voice" style="top:${mel.top}px" width="${T.live.length * PX}" height="${mel.h}"><path d="${d}"/></svg>`;
+    }
     $('rollStrip').innerHTML = h;
     $('rollStrip').style.width = T.live.length * PX + 'px';
     $('rollTitle').textContent = song.title || 'Untitled';
@@ -1263,7 +1275,11 @@
 
   /* ---------- backing track ----------
      The MP3 is kept in this browser (IndexedDB), never uploaded. The song keeps only its settings:
-     song.track = { key, name, start (seconds where bar 1 beat 1 is), bpm (the track's tempo) }. */
+     song.track = { key, name, start (seconds where bar 1 beat 1 is), bpm (the track's tempo) }.
+     A practice track from strum-prep (scripts/strum-prep) is three files: the band, the vocal, and a sync
+     file with the recording's time of every played beat. Then song.track also has synced: true and
+     vocal: true, and IndexedDB keeps the vocal at key + ':vocal' and the sync file at key + ':sync'.
+     Play then follows the band's own beat, which drifts, instead of one fixed tempo. */
   const IDB = (() => {
     let dbp;
     const db = () => dbp || (dbp = new Promise((res, rej) => {
@@ -1278,31 +1294,49 @@
     return { get: k => run('readonly', st => st.get(k)), put: (k, v) => run('readwrite', st => st.put(v, k)), del: k => run('readwrite', st => st.delete(k)) };
   })();
   // the track is decoded and scheduled on the same audio clock as the strums and the metronome (sample-exact in every browser)
-  let trkBuf = null, trkFor = null, trkGain = null, trkSrc = null, trkSlow = null;   // trkFor = key of the decoded track
+  let trkBuf = null, trkFor = null, trkGain = null, trkSrc = null, slowCache = {};   // trkFor = key of the decoded track
+  let vocBuf = null, vocGain = null, vocSrc = null, trkSync = null;                   // the singer alone + the beat map (practice tracks)
   function trackReady() {                    // the backing track, when Play should follow it
     if (!ui.track || !song.track || trkFor !== song.track.key || !trkBuf) return null;
-    if (!trkGain) { const A = Guitar.audio(); trkGain = A.createGain(); trkGain.gain.value = ui.vTrack / 100; trkGain.connect(A.destination); }
-    return { meta: song.track };
+    const A = Guitar.audio();
+    if (!trkGain) { trkGain = A.createGain(); trkGain.gain.value = ui.vTrack / 100; trkGain.connect(A.destination); }
+    if (!vocGain) { vocGain = A.createGain(); vocGain.gain.value = ui.vVocal / 100; vocGain.connect(trkGain); }   // under Track: Track sets both
+    return { meta: song.track, sync: trkSync };
   }
   async function loadTrack() {
-    const m = song.track; trkFor = null; trkBuf = null; trkSlow = null;
+    const m = song.track; trkFor = null; trkBuf = null; vocBuf = null; trkSync = null; slowCache = {};
     if (m) {
       try {
         const r = await IDB.get(m.key);
         if (r && song.track === m) {
           renderTrack('Opening the track…');
-          const buf = await Guitar.audio().decodeAudioData(await r.blob.arrayBuffer());
-          if (song.track === m) { trkBuf = buf; trkFor = m.key; if (ui.speed !== 1) setTimeout(() => slowBuf(ui.speed), 50); }
+          const A = Guitar.audio(), buf = await A.decodeAudioData(await r.blob.arrayBuffer());
+          let vb = null, sy = null;
+          if (m.synced) {
+            sy = await IDB.get(m.key + ':sync');
+            const rv = m.vocal ? await IDB.get(m.key + ':vocal') : null;
+            if (rv) vb = await A.decodeAudioData(await rv.blob.arrayBuffer());
+          }
+          if (song.track === m) {
+            trkBuf = buf; vocBuf = vb; trkSync = sy && sy.beats && sy.beats.length > 1 ? sy : null; trkFor = m.key;
+            if (ui.speed !== 1) setTimeout(() => prepSlow(ui.speed), 50);
+          }
         }
       } catch (e) { /* no IndexedDB (private window) or an unreadable file: the song plays without its track */ }
     }
     renderTrack();
+    $('vocCtl').hidden = !vocBuf;
+    if (ui.view === 'roll') renderRoll();
   }
+  function prepSlow(sp) { slowBuf(sp); if (vocBuf) slowBuf(sp, 'vocal'); }
+  const slowReady = sp => sp === 1 || ['band', vocBuf && 'vocal'].filter(Boolean).every(w => slowCache[w] && slowCache[w].sp === sp && slowCache[w].key === trkFor);
   // slower without dropping the pitch: overlap-add of short windows, each nudged to where it fits the last one best (WSOLA)
-  function slowBuf(sp) {
-    if (sp === 1) return trkBuf;
-    if (trkSlow && trkSlow.sp === sp && trkSlow.key === trkFor) return trkSlow.buf;
-    const src = trkBuf, N = 2048, Hs = 1024, Ha = Hs * sp, D = 512, ch = src.numberOfChannels, L = src.length;
+  function slowBuf(sp, which = 'band') {
+    const src = which === 'vocal' ? vocBuf : trkBuf;
+    if (sp === 1 || !src) return src;
+    const c = slowCache[which];
+    if (c && c.sp === sp && c.key === trkFor) return c.buf;
+    const N = 2048, Hs = 1024, Ha = Hs * sp, D = 512, ch = src.numberOfChannels, L = src.length;
     const ins = []; for (let c = 0; c < ch; c++) ins.push(src.getChannelData(c));
     const mono = ch > 1 ? ins[0].map((v, i) => (v + ins[1][i]) / 2) : ins[0];
     const outLen = Math.ceil(L / sp) + N, out = []; for (let c = 0; c < ch; c++) out.push(new Float32Array(outLen));
@@ -1323,8 +1357,23 @@
     }
     const res = Guitar.audio().createBuffer(ch, outLen, src.sampleRate);
     out.forEach((b, c) => res.copyToChannel(b, c));
-    trkSlow = { sp, key: trkFor, buf: res };
+    slowCache[which] = { sp, key: trkFor, buf: res };
     return res;
+  }
+  // practice track: the recording's time of a place among the played 16ths (fractional), following the band's beat
+  function recAt(q) {
+    const B = trkSync.beats, n = B.length, b = q / 4;
+    if (b <= 0) return B[0] + b * (B[1] - B[0]);
+    if (b >= n - 1) return B[n - 1] + (b - n + 1) * (B[n - 1] - B[n - 2]);
+    const i = Math.floor(b); return B[i] + (b - i) * (B[i + 1] - B[i]);
+  }
+  function placeAt(s) {                      // and back: recording seconds → place among the played 16ths
+    const B = trkSync.beats, n = B.length;
+    if (s <= B[0]) return 4 * (s - B[0]) / (B[1] - B[0]);
+    if (s >= B[n - 1]) return 4 * (n - 1 + (s - B[n - 1]) / (B[n - 1] - B[n - 2]));
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (B[mid] <= s) lo = mid; else hi = mid; }
+    return 4 * (lo + (s - B[lo]) / (B[lo + 1] - B[lo]));
   }
   const mmss = t => isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '';
   function renderTrack(msg) {
@@ -1332,13 +1381,23 @@
     $('trkCtl').hidden = !have;
     $('trkBody').innerHTML = msg ? `<div class="hint">${msg}</div>`
       : !m ? `<div class="hint">Load an MP3 to play along with. It stays in this browser on this computer; it is not uploaded.</div>`
-      : !have ? `<div class="hint"><b>${esc(m.name)}</b> isn't in this browser. Load the file again — its settings are kept.</div>`
+      : !have ? `<div class="hint"><b>${esc(m.name)}</b> isn't in this browser. Load the file${m.synced ? 's' : ''} again — ${m.synced ? 'band, vocal and sync together' : 'its settings are kept'}.</div>`
+      : trkSync ? syncedInfo(m)
       : `<div class="row"><b class="trk-n">${esc(m.name)}</b><span class="hint">${mmss(trkBuf.duration)}</span></div>
         <div class="row"><label class="fld">Bar 1 starts at (sec)<input type="number" id="trkStart" step="0.01" min="0" value="${m.start.toFixed(2)}"></label>
           <button data-t="early" title="Bar 1 one beat earlier">◀ beat</button><button data-t="late" title="Bar 1 one beat later">beat ▶</button></div>
         <div class="row"><label class="fld">Track tempo<input type="number" id="trkBpm" step="0.01" min="30" max="250" value="${m.bpm.toFixed(2)}"></label>
           <button data-t="find" title="Listen to the track again and find its tempo and where bar 1 starts">Find beat</button><button data-t="del">Remove</button></div>
         <div class="hint">Play follows the track (♩ = ${m.bpm.toFixed(2)}). Started mid-song, the track begins one bar early. Loop starts it again each time.</div>`;
+  }
+  function syncedInfo(m) {
+    const B = trkSync.beats, bpm = [];
+    for (let i = 4; i < B.length; i++) bpm.push(240 / (B[i] - B[i - 4]));   // over a bar of 4 beats, so one late hit doesn't count
+    const lo = Math.round(Math.min(...bpm)), hi = Math.round(Math.max(...bpm)), at = s => `${mmss(s)}.${Math.floor(s * 10 % 10)}`;
+    return `<div class="row"><b class="trk-n">${esc(trkSync.recording || m.name)}</b><span class="hint">${mmss(trkBuf.duration)}</span></div>
+      <div class="hint">Practice track: band${vocBuf ? ' + vocal' : ''}, synced to the recording's own beat — bar 1 at ${at(B[0])}, the band plays ${lo === hi ? '♩ = ' + lo : lo + '–' + hi + ' BPM'}.
+        Play, the metronome, strums and the roll follow it. ${vocBuf ? '<b>Vocal</b> on the play bar turns the singer down or off.' : ''}</div>
+      <div class="row"><button data-t="del">Remove</button></div>`;
   }
   // listen to the track: the steadiest beat grid near the song's tempo, then the first beat where the music is really playing
   function findBeat(ab, guess) {
@@ -1366,7 +1425,9 @@
   }
   $('trkLoad').addEventListener('click', e => { e.currentTarget.blur(); $('trkFile').click(); });
   $('trkFile').addEventListener('change', async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+    if (files.length > 1 || /\.json$/i.test(files[0].name)) { loadPractice(files); return; }
+    const f = files[0];
     stop();
     const same = song.track && song.track.name === f.name;       // the same file again (another computer): keep its settings
     const key = same ? song.track.key : uid();
@@ -1382,6 +1443,32 @@
       snap(); song.track = meta; save(); await loadTrack();
     } catch (err) { renderTrack(); alert("Couldn't use that file: " + (err && err.message || err)); }
   });
+  // strum-prep's three files: "<Song> - band.m4a", "<Song> - vocal.m4a", "<Song>.sync.json"
+  async function loadPractice(files) {
+    const js = files.find(f => /\.json$/i.test(f.name));
+    if (!js) { alert('Pick the sync file too (".sync.json"), together with the band and vocal files.'); return; }
+    let sy;
+    try { sy = JSON.parse(await js.text()); } catch (err) { alert("Couldn't read " + js.name); return; }
+    if (!sy || sy.format !== 'strumsing-sync' || !Array.isArray(sy.beats)) { alert(js.name + " isn't a sync file from strum-prep."); return; }
+    const audio = files.filter(f => f !== js);
+    const pick = (want, word) => audio.find(f => f.name === want) || audio.find(f => new RegExp(word, 'i').test(f.name));
+    const band = pick(sy.band, 'band'), vocal = pick(sy.vocal, 'vocal');
+    if (!band) { alert(`Pick the band file too ("${sy.band || '… - band.m4a'}"), together with the sync file.`); return; }
+    if (sy.song && sy.song.title && song.title && sy.song.title.trim().toLowerCase() !== song.title.trim().toLowerCase()
+        && !confirm(`These files were made for "${sy.song.title}", but this song is "${song.title}". Use them anyway?`)) return;
+    stop();
+    const key = song.track && song.track.name === band.name ? song.track.key : uid();
+    try {
+      renderTrack('Saving the practice track in this browser…');
+      await IDB.put(key, { blob: band, name: band.name });
+      if (vocal) await IDB.put(key + ':vocal', { blob: vocal, name: vocal.name }); else IDB.del(key + ':vocal').catch(() => {});
+      await IDB.put(key + ':sync', sy);
+      const B = sy.beats, bpm = 60 * (B.length - 1) / (B[B.length - 1] - B[0]);
+      snap();
+      song.track = { key, name: band.name, start: Math.round(B[0] * 100) / 100, bpm: Math.round(bpm * 100) / 100, synced: true, vocal: !!vocal };
+      save(); await loadTrack();
+    } catch (err) { renderTrack(); alert("Couldn't use those files: " + (err && err.message || err)); }
+  }
   $('trkBody').addEventListener('change', e => {
     const m = song.track; if (!m) return;
     const v = parseFloat(e.target.value); if (!isFinite(v)) { renderTrack(); return; }
@@ -1405,7 +1492,8 @@
     if (t === 'del') {
       if (!confirm(`Remove the backing track "${m.name}" from this song?`)) return;
       stop(); snap(); delete song.track; save();
-      if (!Object.values(store.songs).some(x => x.track && x.track.key === m.key)) IDB.del(m.key).catch(() => {});
+      if (!Object.values(store.songs).some(x => x.track && x.track.key === m.key))
+        [m.key, m.key + ':vocal', m.key + ':sync'].forEach(k => IDB.del(k).catch(() => {}));
       loadTrack();
     }
   });
@@ -1436,6 +1524,7 @@
     const wasTap = !!tap;
     playing = false; tap = null; playId++;
     if (trkSrc) { try { trkSrc.stop(); } catch (e) {} trkSrc = null; }
+    if (vocSrc) { try { vocSrc.stop(); } catch (e) {} vocSrc = null; }
     Guitar.damp(Guitar.now());
     $('play').textContent = '▶ Play'; $('play').classList.remove('on'); $('tap').classList.remove('on'); $('tapInfo').textContent = '';
     nowEls.forEach(e => e.classList.remove('now')); nowEls = [];
@@ -1455,24 +1544,26 @@
     const sx = trk ? 60 / (trk.meta.bpm * ui.speed) / 4 : 60 / song.tempo / 4;
     const again = trk && loop;                             // a track can't loop seamlessly: it starts again (one bar early) each time
     if (trk) loop = false;
-    function run(t0) {
+    // tk(k) = when the k-th slot sounds; elOf(t) = how many slots in we are at time t. A steady tempo by default;
+    // a practice track passes the band's own beat instead
+    function run(t0, tk = k => t0 + k * sx, elOf = t => (t - t0) / sx) {
       let k = 0;
-      P0 = { t0, sx, from, len, seq };
+      P0 = { t0, sx, from, len, seq, el: elOf };
       function sched() {
-        while (t0 + k * sx < A.currentTime + 0.12) {
+        while (tk(k) < A.currentTime + 0.12) {
           if (!loop && k >= len) {
             clearInterval(timer);
             const my = playId;
             setTimeout(() => { if (playing && my === playId) { if (again) playSlots(from0, len0, true); else stop(); } },
-              Math.max(0, (t0 + k * sx - A.currentTime) * 1000) + (again ? 0 : 500));
+              Math.max(0, (tk(k) - A.currentTime) * 1000) + (again ? 0 : 500));
             return;
           }
-          const g = seq[k % len], t = t0 + k * sx, x = g % spb, c = T.strumAt[g];
+          const g = seq[k % len], t = tk(k), x = g % spb, c = T.strumAt[g], s16 = tk(k + 1) - t;   // this 16th's length, right here
           if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
-          if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0, T.stcAt[g] ? sx : 0);
+          if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0, T.stcAt[g] ? s16 : 0);
           if (ui.voice && T.voiceAt.has(g)) {
             const mel = ui.melody && T.melAt[g];
-            if (mel) Guitar.sing(t, mel.map(n => ({ at: n.off * sx, m: n.m + shift(), d: n.dur * sx }))); else Guitar.ta(t);
+            if (mel) Guitar.sing(t, mel.map(n => ({ at: n.off * s16, m: n.m + shift(), d: n.dur * s16 }))); else Guitar.ta(t);
           }
           k++;
         }
@@ -1481,7 +1572,7 @@
       let lastG = -1;
       (function frame() {
         if (!playing) return;
-        let el = (A.currentTime - t0) / sx;
+        let el = elOf(A.currentTime);
         if (el >= 0) {
           if (loop) el %= len;
           const g = seq[Math.min(Math.floor(el), len - 1)];
@@ -1499,15 +1590,21 @@
       run(t0); return;
     }
     // the track starts one bar before the first slot (at bar 1 that is its own count-in), on the same clock as the strums
-    const fsx = 60 / trk.meta.bpm / 4, m0 = trk.meta.start + T.li[seq[0]] * fsx, mStart = Math.max(0, m0 - spb * fsx), my = playId, sp = ui.speed;
+    const li0 = T.li[seq[0]], syn = trk.sync, fsx = 60 / trk.meta.bpm / 4;
+    const m0 = syn ? recAt(li0) : trk.meta.start + li0 * fsx;                 // recording seconds of the first slot
+    const mStart = Math.max(0, syn ? recAt(li0 - spb) : m0 - spb * fsx), my = playId, sp = ui.speed;
     const go = () => {
       if (!playing || my !== playId) return;
-      const buf = slowBuf(sp), src = A.createBufferSource(), at = A.currentTime + 0.12;
-      src.buffer = buf; src.connect(trkGain); src.start(at, mStart / sp); trkSrc = src;
+      const at = A.currentTime + 0.12;
+      const startPart = (buf, gain) => { const s = A.createBufferSource(); s.buffer = buf; s.connect(gain); s.start(at, mStart / sp); return s; };
+      trkSrc = startPart(slowBuf(sp), trkGain);
+      if (vocBuf) vocSrc = startPart(slowBuf(sp, 'vocal'), vocGain);
       $('play').textContent = '■ Stop';
-      run(at + (m0 - mStart) / sp);
+      if (!syn) { run(at + (m0 - mStart) / sp); return; }
+      // the band's own beat: each slot at its moment in the recording (slowed by sp), and back again for the roll
+      run(at + (m0 - mStart) / sp, k => at + (recAt(li0 + k) - mStart) / sp, t => placeAt(mStart + (t - at) * sp) - li0);
     };
-    if (sp !== 1 && !(trkSlow && trkSlow.sp === sp && trkSlow.key === trkFor)) { $('play').textContent = '… slowing the track'; setTimeout(go, 30); }
+    if (!slowReady(sp)) { $('play').textContent = '… slowing the track'; setTimeout(go, 30); }
     else go();
   }
   function togglePlay() {
@@ -1655,10 +1752,17 @@
   $('vTrack').value = ui.vTrack; $('vTrack').disabled = !ui.track;
   $('vTrack').addEventListener('input', e => { ui.vTrack = +e.target.value; if (trkGain) trkGain.gain.setTargetAtTime(ui.vTrack / 100, Guitar.now(), 0.015); });
   $('vTrack').addEventListener('change', e => { saveUi(); e.target.blur(); });
+  // practice track: the singer's own volume (0 = singer off; the band plays on)
+  $('vVocal').value = ui.vVocal;
+  $('vVocal').addEventListener('input', e => { ui.vVocal = +e.target.value; if (vocGain) vocGain.gain.setTargetAtTime(ui.vVocal / 100, Guitar.now(), 0.015); });
+  $('vVocal').addEventListener('change', e => { saveUi(); e.target.blur(); });
+  // roll: the singer's real pitch line on/off
+  $('oVline').checked = ui.vline;
+  $('oVline').addEventListener('change', e => { ui.vline = e.target.checked; saveUi(); e.target.blur(); renderRoll(); });
   $('speed').value = String(ui.speed);
   $('speed').addEventListener('change', e => {
     ui.speed = +e.target.value; saveUi(); e.target.blur();
-    if (playing) { stop(); togglePlay(); } else if (trkBuf && ui.speed !== 1) setTimeout(() => slowBuf(ui.speed), 30);   // ready before Play
+    if (playing) { stop(); togglePlay(); } else if (trkBuf && ui.speed !== 1) setTimeout(() => prepSlow(ui.speed), 30);   // ready before Play
   });
 
   [['vStrum', 'strum', 'oSound'], ['vVoice', 'voice', 'oVoice']].forEach(([id, bus, box]) => {
@@ -1704,7 +1808,7 @@
   }
   function onTap() {
     const it0 = tap.list[tap.k]; if (!it0 || !P0) return;
-    const el = (Guitar.now() - P0.t0) / P0.sx;
+    const el = P0.el(Guitar.now());
     if (el < -2) return;                                 // still counting in
     const g = P0.seq[Math.min(P0.len - 1, Math.max(0, Math.round(el / GR) * GR))], { T, spb } = tap;
     let s = T.off.findIndex((o, x) => g >= o * spb && g < (o + song.sections[x].nbars) * spb);
@@ -1714,7 +1818,7 @@
     for (let q = k + 1; q < L.at.length; q++) if (L.at[q] <= L.at[q - 1]) L.at[q] = L.at[q - 1] + GR;
     tap.k++;
     save(); renderPaper(); tapInfo();
-    if (P0) { const cur = Math.floor((Guitar.now() - P0.t0) / P0.sx); if (cur >= 0) setNow(P0.seq[Math.min(cur, P0.len - 1)]); }
+    if (P0) { const cur = Math.floor(P0.el(Guitar.now())); if (cur >= 0) setNow(P0.seq[Math.min(cur, P0.len - 1)]); }
   }
   $('tap').addEventListener('click', e => { e.currentTarget.blur(); if (ui.view === 'roll') setView('sheet'); startTap(); });   // tapping places words on the sheet
 

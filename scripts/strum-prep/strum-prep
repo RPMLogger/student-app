@@ -1,0 +1,7 @@
+#!/bin/sh
+# strum-prep "Song.mp3" "Song.strumsing.json"  — see strum_prep.py
+# The tools live in ~/.strum-prep (run ./setup.sh once to install them).
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PY="$HOME/.strum-prep/venv/bin/python"
+if [ ! -x "$PY" ]; then echo "The prep tools aren't installed yet: run $HERE/setup.sh first." >&2; exit 1; fi
+exec "$PY" -W ignore "$HERE/strum_prep.py" "$@"
