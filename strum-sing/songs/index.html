@@ -71,6 +71,8 @@
   .pg .c .g.a { transform:scaleY(1.55); transform-origin:50% 106%; -webkit-text-stroke:.6px currentColor; }
   #pkGrid .c { color:#d0d0d0; }  #pkGrid .c.on { color:var(--accent); }   /* place picker: ticked places in colour */
   #pkInfo.warn { color:#b8322a; }
+  #apRow { font-size:13px; } #apRow input { width:52px; }
+  .line > .gp > .bno { position:absolute; top:100%; left:50%; margin:3px 0 0 4px; font:400 9px/1 -apple-system,Helvetica,sans-serif; color:#cfcfcf; font-style:normal; pointer-events:none; }   /* bar number, faint, under the bar */
   #rsBox[hidden], #rsBtns[hidden] { display:none; }
   #rsBox { margin-top:8px; padding:8px; background:#faf7f0; border-radius:6px; } #rsInfo { margin-bottom:6px; color:#555; }
   /* section cards */
@@ -258,7 +260,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">74</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">75</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -286,6 +288,7 @@
     <div class="row"><select id="preset" class="grow"></select><label class="chk"><input type="checkbox" id="twoBar"> 2 bars</label></div>
     <div id="patGrid"></div>
     <div class="hint" style="margin-bottom:8px">Click a slot to change it: ↓ → <b>long ↓</b> (accent, louder) → ↑ → <b>long ↑</b> → B (bass) → × (chuck) → empty. ⇧-click = accent on/off · ⌥-click = <b>staccato</b> • (short, choked) on/off.</div>
+    <div class="row" id="apRow">Bars <input type="number" id="apFrom" min="1" value="1"> to <input type="number" id="apTo" min="1" value="1"><button id="applyBars" title="Put the pattern on these bars only (the bar numbers are under the bars on the sheet; marking a stretch on the Count row fills them in)">Apply to these bars</button></div>
     <div class="row"><button id="applyAll" class="main">Apply to whole song</button><button id="hear">▶ Hear it</button><button id="bRestore" title="Put back the strums from a song file (the one read off the sheet music). Words, chords and lyrics stay.">Restore strums…</button></div>
     <input type="file" id="fRestore" accept=".json,application/json" hidden>
     <div id="rsBox" hidden><div class="hint" id="rsInfo"></div><div class="row" id="rsBtns"><button id="rsKeep" class="main">Restore, keep my accents &amp; staccatos</button><button id="rsAll">Restore, use the file's</button><button id="rsNo">Cancel</button></div></div>
@@ -367,8 +370,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=74"></script>
-<script src="guitar.js?v=74"></script>
-<script src="app.js?v=74"></script>
+<script src="syllables.js?v=75"></script>
+<script src="guitar.js?v=75"></script>
+<script src="app.js?v=75"></script>
 </body>
 </html>

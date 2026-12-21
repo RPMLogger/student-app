@@ -586,7 +586,9 @@
               const nx = tap && tap.list[tap.k] && tap.list[tap.k].s === si && tap.list[tap.k].i === s.i && tap.list[tap.k].j === s.j;
               return `<span class="sy${s.auto ? ' auto' : ''}${s.tight ? ' tight' : ''}${sel ? ' sel' : ''}${nx ? ' next' : ''}" data-i="${s.i}" data-j="${s.j}"${s.pos > p ? ' style="left:calc(50% + 3px)"' : ''}>${esc(s.t)}</span>`;
             }).join(' ') : dotSet.has(p) ? '<span class="dot"></span>' : '';
-            r += gp(k, x, p && hold[p - 1] && hold[p] ? ' hold' : '') + `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
+            let g0 = gp(k, x, p && hold[p - 1] && hold[p] ? ' hold' : '');
+            if (x === 0) g0 = g0.replace('></div>', `><i class="bno">${T.off[si] + b + 1}</i></div>`);   // bar number, counted through the whole song
+            r += g0 + `<div class="${cls(k, x)} r-w${hold[p] ? ' hold' : ''}" data-s="${si}" data-p="${p}" data-g="${base + p}">${inner}</div>`;
           }
         }); r += endGap + pad;
         h += `<div class="line" style="grid-template-columns:44px repeat(${per * song.beats},minmax(0,${st === 1 ? 2 : 1}fr)${' minmax(0,1fr)'.repeat(4 / st)}) minmax(0,${st === 1 ? 2 : 1}fr)">${r}</div>`;
@@ -724,6 +726,8 @@
     song.sections.forEach(ensureBars);
     lyrSig = null; deriveLyrics(); renderLyrBox();
     renderSongList(); renderFields(); renderPattern(); renderPick(); renderSections(); renderFrom(); renderPaper();
+    { const n = timeline().total, f = $('apFrom'), t = $('apTo');      // the bar boxes stay inside this song
+      f.max = t.max = n; if (!t.dataset.set || +t.value > n) { t.value = n; t.dataset.set = 1; } if (+f.value > n) f.value = 1; }
     if (trkFor !== (song.track ? song.track.key : null)) loadTrack(); else renderTrack();
     document.body.classList.toggle('nohold', !ui.hold);
   }
@@ -810,6 +814,24 @@
     if (ui.sound && nx !== '-') Guitar.strum(Guitar.audio().currentTime + 0.02, firstChord(), nx, shift(), ac ? 1.7 : undefined, sc ? 15 / song.tempo : 0);
   });
   function firstChord() { const T = timeline(); return T.chordAt.find(Boolean) || 'G'; }
+  $('applyBars').addEventListener('click', e => {
+    e.currentTarget.blur();
+    const T = timeline(), n = T.total;
+    let a = clamp($('apFrom').value | 0 || 1, 1, n), z = clamp($('apTo').value | 0 || a, 1, n);
+    if (z < a) [a, z] = [z, a];
+    $('apFrom').value = a; $('apTo').value = z;
+    snap();
+    for (let g = a - 1; g < z; g++) {                    // the pattern's bar 1 lands on the first bar chosen
+      let si = 0; while (si + 1 < T.off.length && T.off[si + 1] <= g) si++;
+      const sec = song.sections[si], b = g - T.off[si], k = g - (a - 1);
+      sec.bars[b] = patternBar(k); sec.acc = sec.acc || []; sec.acc[b] = patAccBar(k); sec.stc = sec.stc || []; sec.stc[b] = patStcBar(k);
+    }
+    save(); renderPaper();
+  });
+  function apFill() {                                    // a stretch marked on the Count row fills in its bars
+    const m = ui.mark; if (!m || m.b == null) return;
+    const bpb = song.beats; $('apFrom').value = Math.floor(m.a / bpb) + 1; $('apTo').value = Math.floor(m.b / bpb) + 1;
+  }
   $('applyAll').addEventListener('click', () => {
     snap(); song.sections.forEach(s => { s.bars = []; ensureBars(s); }); save(); renderPaper();
   });
@@ -1514,6 +1536,7 @@
     if (m.b != null) for (let g = m.a * 4; g < end * 4 + 4; g++) (nowMap[g] || []).forEach(e => e.classList.add('lsel'));
     (nowMap[m.a * 4] || []).forEach(e => e.classList.add('lstart'));
     const n = m.b != null ? m.b - m.a + 1 : 0;
+    apFill();
     let cp = '';                                       // copy / paste strums: the marked stretch is copied; a start beat or a stretch is where it goes
     if (n) cp += ` <button data-cp="copy" title="Copy the strums of these ${n} beats, with their accents and staccatos (⌘C)">Copy strums</button>`;
     if (clip) {
