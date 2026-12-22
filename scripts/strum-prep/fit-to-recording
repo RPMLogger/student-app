@@ -1,0 +1,6 @@
+#!/bin/sh
+# fit-to-recording "Song.strumsing.json" "Song - practice track" OUT.strumsing.json  — see fit_to_recording.py
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PY="$HOME/.strum-prep/venv/bin/python"
+if [ ! -x "$PY" ]; then echo "The prep tools aren't installed yet: run $HERE/setup.sh first." >&2; exit 1; fi
+exec "$PY" -W ignore "$HERE/fit_to_recording.py" "$@"

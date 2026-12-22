@@ -27,6 +27,11 @@ singer has a separate **Vocal** volume. Make one on the Mac:
 `scripts/strum-prep/strum-prep "Song.mp3" "Song.strumsing.json"` (first time: `scripts/strum-prep/setup.sh`), then
 **Load track…** and pick the three files it writes (band, vocal, `.sync.json`) together.
 
+**Melody from the sheet, fitted to the recording:** the sheet's notes are the guide (which syllables, in order), the
+recording is the boss. `scripts/strum-prep/fit-to-recording "Song.strumsing.json" "Song - practice track" OUT.json`
+moves each syllable's start (up to 3 sixteenths), length and pitch to what the singer does; a change is kept only
+where it fits the voice at least as well as the sheet. Then run `strum-prep` again with OUT.json.
+
 ## Section
 
 | Field | Meaning |
