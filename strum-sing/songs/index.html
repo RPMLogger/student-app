@@ -263,7 +263,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">79</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">80</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -341,11 +341,11 @@
       <label class="chk"><input type="checkbox" id="oMet"> Metronome</label>
       <label class="chk"><input type="checkbox" id="oCount"> Count-in</label>
       <span class="vol"><label class="chk"><input type="checkbox" id="oSound"> Strum sound</label><input type="range" id="vStrum" min="0" max="200" step="5" title="Strum volume (middle = normal)"></span>
-      <span class="vol"><label class="chk" title="A short sung &quot;ta&quot; on every dot and placed word"><input type="checkbox" id="oVoice"> Voice (ta)</label><input type="range" id="vVoice" min="0" max="200" step="5" title="Voice volume (middle = normal)"></span>
+      <span class="vol" id="melBox"><label class="chk" title="Sings the real notes of the tune"><input type="checkbox" id="oMel"> Melody</label><input type="range" id="vMel" min="0" max="200" step="5" title="Melody volume (middle = normal)"></span>
+      <span class="vol" title="Room sound on the strums and the melody (all the way left = none)"><label for="vRev">Reverb</label><input type="range" id="vRev" min="0" max="100" step="5"></span>
       <span class="vol" id="trkCtl" hidden><label class="chk" title="Play along with this song's backing track"><input type="checkbox" id="oTrack"> Track</label><input type="range" id="vTrack" min="0" max="200" step="5" title="Track volume (middle = normal)">
         <span class="vol" id="vocCtl" hidden title="The singer on the recording: all the way left = singer off"><label for="vVocal">Vocal</label><input type="range" id="vVocal" min="0" max="200" step="5"></span>
         <select id="speed" title="Track speed (same pitch)"><option value="1">100%</option><option value="0.9">90%</option><option value="0.8">80%</option><option value="0.75">75%</option><option value="0.7">70%</option><option value="0.6">60%</option><option value="0.5">50%</option></select></span>
-      <label class="chk" id="melBox" title="Sing the real notes of the tune (songs that have them) instead of &quot;ta&quot;"><input type="checkbox" id="oMel"> Melody</label>
       <label class="chk"><input type="checkbox" id="oHold"> Hold shading</label>
       <label class="chk" title="Show the e and a columns. They show by themselves when the song uses them; tick this to add 16ths to a song that has none."><input type="checkbox" id="oSix"> 16ths (e, a)</label>
       <button id="tap" title="Plays the part; press Space on every syllable as it's sung">🎤 Tap words</button>
@@ -375,8 +375,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=79"></script>
-<script src="guitar.js?v=79"></script>
-<script src="app.js?v=79"></script>
+<script src="syllables.js?v=80"></script>
+<script src="guitar.js?v=80"></script>
+<script src="app.js?v=80"></script>
 </body>
 </html>

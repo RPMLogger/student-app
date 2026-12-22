@@ -55,6 +55,7 @@ where it fits the voice at least as well as the sheet. Then run `strum-prep` aga
 
 ## In the app
 
-- **Voice** on + **Melody** on = sings the real notes (soft "oo") for songs with `dotPitch`; otherwise a short "ta" on each dot. The Melody switch only shows for songs that have notes.
+- **Melody** on = sings the real notes (soft "oo") for songs with `dotPitch`; dots without a pitch are silent. The switch and its volume only show for songs that have notes.
+- **Reverb** = one room sound on the strums and the melody (`Guitar.reverb`, 0–1); metronome and backing track stay dry.
 - **Roll** view: the song slides past a fixed red line. With a melody, notes are bars in a lane under the words (higher = higher note); a slide line joins the notes of one syllable.
 - **Clear dots** also clears `dotLen` and `dotPitch`; ⌥-click on a dot removes its length and pitch.

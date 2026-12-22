@@ -47,8 +47,13 @@
 
   /* ---------- state ---------- */
   const store = JSON.parse(localStorage.getItem(KEY) || 'null') || { songs: {}, order: [], cur: null };
-  const ui = Object.assign({ met: true, countIn: true, sound: true, voice: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vVoice: 100, view: 'sheet', zoom: 28, melody: true, track: true, vTrack: 100, vVocal: 100, vline: true, speed: 1 },
+  const ui = Object.assign({ met: true, countIn: true, sound: true, loop: false, hold: true, autoSplit: true, vStrum: 100, vMel: 100, vRev: 35, view: 'sheet', zoom: 28, melody: true, track: true, vTrack: 100, vVocal: 100, vline: true, speed: 1 },
     JSON.parse(localStorage.getItem(UIKEY) || '{}'));
+  if ('voice' in ui) {                       // settings saved before the "ta" voice went: its switch and volume were the melody's too
+    if (!ui.voice) ui.melody = false;
+    if (ui.vVoice != null) ui.vMel = ui.vVoice;
+    delete ui.voice; delete ui.vVoice;
+  }
   ui.sel = null; ui.from = 'all'; ui.mark = null;
   // the left panel (song editor) can be folded away to give the song the whole window
   function setSide(open) {
@@ -146,13 +151,11 @@
     return out;
   }
   function timeline() {
-    const spb = SPB(), off = [], chordAt = [], strumAt = [], accAt = [], stcAt = [], voiceAt = new Set(), dead = [], live = [], li = [];
+    const spb = SPB(), off = [], chordAt = [], strumAt = [], accAt = [], stcAt = [], dead = [], live = [], li = [];
     let tot = 0, cur = null;
     song.sections.forEach(sec => {
       ensureBars(sec); off.push(tot);
-      const ch = chordBars(sec), S = sec.nbars * spb;
-      dotsOf(sec, S).forEach(p => voiceAt.add(tot * spb + p));                         // sung notes …
-      placeSec(sec).syl.forEach(s => { if (s.pos < S) voiceAt.add(tot * spb + s.pos); });   // … and placed words
+      const ch = chordBars(sec);
       for (let b = 0; b < sec.nbars; b++) {
         const end = barBeats(sec, b) * 4;
         for (let x = 0; x < spb; x++) {
@@ -181,7 +184,7 @@
         });
       });
     });
-    return { off, total: tot, chordAt, strumAt, accAt, stcAt, voiceAt, dead, live, li, melAt };
+    return { off, total: tot, chordAt, strumAt, accAt, stcAt, dead, live, li, melAt };
   }
   const shift = () => (+song.tune || 0) + (+song.capo || 0);
   const isAcc = (sec, b, x) => !!(sec.acc && (sec.acc[b] >> x & 1));      // accents: one bitmask per bar
@@ -1566,10 +1569,7 @@
           const g = seq[k % len], t = tk(k), x = g % spb, c = T.strumAt[g], s16 = tk(k + 1) - t;   // this 16th's length, right here
           if (ui.met && x % 4 === 0) Guitar.click(t, x === 0);
           if (ui.sound && c !== '-') Guitar.strum(t, T.chordAt[g], c, shift(), T.accAt[g] ? 1.7 : x === 0, T.stcAt[g] ? s16 : 0);
-          if (ui.voice && T.voiceAt.has(g)) {
-            const mel = ui.melody && T.melAt[g];
-            if (mel) Guitar.sing(t, mel.map(n => ({ at: n.off * s16, m: n.m + shift(), d: n.dur * s16 }))); else Guitar.ta(t);
-          }
+          if (ui.melody && T.melAt[g]) Guitar.sing(t, T.melAt[g].map(n => ({ at: n.off * s16, m: n.m + shift(), d: n.dur * s16 })));
           k++;
         }
       }
@@ -1745,7 +1745,7 @@
   $('from').addEventListener('change', e => { ui.from = e.target.value; ui.mark = null; markPaint(); e.target.blur(); if (playing) togglePlay(); });
   $('bpm').addEventListener('input', e => { $('bpmV').textContent = e.target.value; });
   $('bpm').addEventListener('change', e => { setTempo(+e.target.value); e.target.blur(); if (playing && !tap) { stop(); togglePlay(); } });
-  [['oLoop', 'loop'], ['oMet', 'met'], ['oCount', 'countIn'], ['oSound', 'sound'], ['oVoice', 'voice'], ['oMel', 'melody'], ['oHold', 'hold']].forEach(([id, k]) => {
+  [['oLoop', 'loop'], ['oMet', 'met'], ['oCount', 'countIn'], ['oSound', 'sound'], ['oMel', 'melody'], ['oHold', 'hold']].forEach(([id, k]) => {
     $(id).checked = ui[k];
     $(id).addEventListener('change', e => { ui[k] = e.target.checked; saveUi(); e.target.blur(); if (k === 'hold') document.body.classList.toggle('nohold', !ui.hold); });
   });
@@ -1770,7 +1770,11 @@
     if (playing) { stop(); togglePlay(); } else if (trkBuf && ui.speed !== 1) setTimeout(() => prepSlow(ui.speed), 30);   // ready before Play
   });
 
-  [['vStrum', 'strum', 'oSound'], ['vVoice', 'voice', 'oVoice']].forEach(([id, bus, box]) => {
+  const sampleMel = t => {                   // the song's first sung syllable
+    const m = Object.values(timeline().melAt)[0], s16 = 15 / song.tempo;
+    if (m) Guitar.sing(t, m.map(n => ({ at: n.off * s16, m: n.m + shift(), d: n.dur * s16 })));
+  };
+  [['vStrum', 'strum', 'oSound'], ['vMel', 'voice', 'oMel']].forEach(([id, bus, box]) => {
     const r = $(id), lock = () => { r.disabled = !$(box).checked; };
     r.value = ui[id]; Guitar.vol(bus, ui[id] / 100); lock();
     $(box).addEventListener('change', lock);
@@ -1778,8 +1782,17 @@
     r.addEventListener('change', () => {
       saveUi(); r.blur(); if (playing) return;
       const t = Guitar.audio().currentTime + 0.05;
-      if (bus === 'strum') Guitar.strum(t, firstChord(), 'D', shift()); else Guitar.ta(t);
+      if (bus === 'strum') Guitar.strum(t, firstChord(), 'D', shift()); else sampleMel(t);
     });
+  });
+  // reverb on the strums and the melody: 0 = dry
+  $('vRev').value = ui.vRev; Guitar.reverb(ui.vRev / 100);
+  $('vRev').addEventListener('input', e => { ui.vRev = +e.target.value; Guitar.reverb(ui.vRev / 100); });
+  $('vRev').addEventListener('change', e => {
+    saveUi(); e.target.blur(); if (playing) return;
+    const t = Guitar.audio().currentTime + 0.05;
+    if (ui.sound || !ui.melody || !hasMel()) Guitar.strum(t, firstChord(), 'D', shift());
+    if (ui.melody) sampleMel(t);
   });
 
   $('oSix').addEventListener('change', e => { snap(); song.six = e.target.checked; e.target.blur(); save(); renderPattern(); renderPaper(); });

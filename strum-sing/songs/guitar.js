@@ -82,10 +82,38 @@ window.Guitar = (() => {
   /* ---------- sound ---------- */
   let ctx, master, ringing = [], noiseBuf;
   const level = { strum: 1, voice: 1 }, bus = {};      // 1 = normal loudness; set by the volume sliders
-  let taNoise;
   function vol(k, v) {
     level[k] = v;
     if (bus[k]) bus[k].gain.setTargetAtTime(v, ctx.currentTime, 0.015);
+  }
+  /* Reverb: one small room shared by the strums and the melody (the metronome and the recording stay dry).
+     SEND = how much of each goes in: the melody is a plain tone, so it gets more. wet: 0 = dry, 1 = the slider's end. */
+  const SEND = { strum: 0.8, voice: 1.7 };
+  let wet = 0, wetGain;
+  function reverb(v) {
+    wet = v;
+    if (wetGain) wetGain.gain.setTargetAtTime(v, ctx.currentTime, 0.03);
+  }
+  function room(ac, secs) {               // the room's echo: noise that dies away, a little different left and right
+    const sr = ac.sampleRate, n = Math.floor(sr * secs), buf = ac.createBuffer(2, n, sr);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c); let lp = 0;
+      for (let i = 0; i < n; i++) {
+        const x = i / n;
+        lp += (0.75 - 0.6 * x) * (Math.random() * 2 - 1 - lp);            // the tail gets darker, like a real room
+        d[i] = lp * Math.pow(10, -3 * x) * Math.min(1, i / (sr * 0.004));  // -60 dB at the end
+      }
+    }
+    return buf;
+  }
+  function addRoom(out) {
+    const pre = ctx.createDelay(0.1), cv = ctx.createConvolver(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter();
+    wetGain = ctx.createGain(); wetGain.gain.value = wet;
+    pre.delayTime.value = 0.018;                                          // a gap before the room answers: keeps the attack clear
+    hp.type = 'highpass'; hp.frequency.value = 220; lp.type = 'lowpass'; lp.frequency.value = 5500;   // no boom, no hiss
+    cv.buffer = room(ctx, 1.7);
+    for (const k in SEND) { const s = ctx.createGain(); s.gain.value = SEND[k]; bus[k].connect(s).connect(pre); }   // after the volumes
+    pre.connect(cv).connect(hp).connect(lp).connect(wetGain).connect(out);
   }
   const bufCache = {};
   function audio() {
@@ -96,13 +124,11 @@ window.Guitar = (() => {
       for (let i = 0; i < 8193; i++) { const x = (i / 4096 - 1) * 4, v = Math.abs(x); curve[i] = v <= 0.7 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh((v - 0.7) / 0.28)); }
       pre.gain.value = 0.25; lim.curve = curve; pre.connect(lim).connect(ctx.destination);
       for (const k in level) { bus[k] = ctx.createGain(); bus[k].gain.value = level[k]; bus[k].connect(pre); }
-      const chain = (out, gentle) => {
-        const g = ctx.createGain(), c = ctx.createDynamicsCompressor(); g.gain.value = 0.7;
-        if (gentle) { c.threshold.value = -14; c.knee.value = 12; c.ratio.value = 3; c.attack.value = 0.01; c.release.value = 0.2; }
-        g.connect(c).connect(out); return g;
-      };
+      addRoom(pre);
       // the strum is only evened out a little (the default squashes every strum flat); volume comes after the compressor
-      master = chain(bus.strum, true); taNoise = chain(bus.voice);
+      const c = ctx.createDynamicsCompressor(); master = ctx.createGain(); master.gain.value = 0.7;
+      c.threshold.value = -14; c.knee.value = 12; c.ratio.value = 3; c.attack.value = 0.01; c.release.value = 0.2;
+      master.connect(c).connect(bus.strum);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -149,7 +175,7 @@ window.Guitar = (() => {
     ringing.forEach(g => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, soft ? 0.07 : 0.025); });
     ringing = [];
   }
-  function noise(t, vol, freq, out) {                  // chuck / muted brush
+  function noise(t, vol, freq) {                  // chuck / muted brush
     if (!noiseBuf) {
       noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.08), ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
@@ -158,7 +184,7 @@ window.Guitar = (() => {
     const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 0.9;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-    src.connect(bp).connect(g).connect(out || master); src.start(t); src.stop(t + 0.08);
+    src.connect(bp).connect(g).connect(master); src.start(t); src.stop(t + 0.08);
   }
   /* stac = staccato: the length of a 16th in seconds (0 / omitted = let it ring). The strum sounds, then the hand
      chokes it a moment after the last string, with the soft thud of the mute. */
@@ -211,18 +237,6 @@ window.Guitar = (() => {
     g.gain.setValueAtTime(acc ? 0.3 : 0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
     o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.06);
   }
-  function ta(t) {                         // a short sung "ta" on each sung note (same voice as the Rhythm Trainer)
-    audio();
-    const o = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), g = ctx.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(392, t); o.frequency.linearRampToValueAtTime(386, t + 0.15);
-    f1.type = 'bandpass'; f1.frequency.value = 760; f1.Q.value = 3;
-    f2.type = 'bandpass'; f2.frequency.value = 1250; f2.Q.value = 4;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
-    o.connect(f1).connect(g); o.connect(f2).connect(g); g.connect(bus.voice);
-    o.start(t); o.stop(t + 0.2);
-    noise(t, 0.1, 3500, taNoise);
-  }
   /* The melody: one sung syllable = one breath of a soft "oo". notes = [{ at, m, d }] (seconds from t, midi, seconds):
      a syllable over several notes glides from one to the next instead of starting again, like a voice. */
   function sing(t, notes) {
@@ -251,5 +265,5 @@ window.Guitar = (() => {
   }
   loadSamples();
   const now = () => (ctx ? ctx.currentTime : 0);
-  return { shape, audio, strum, click, ta, sing, damp, now, vol };
+  return { shape, audio, strum, click, sing, damp, now, vol, reverb };
 })();
