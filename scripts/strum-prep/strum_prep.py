@@ -149,10 +149,40 @@ def separate(audio):
     return os.path.join(stems, "vocals.wav"), os.path.join(stems, "no_vocals.wav")
 
 
+def steady_pulse(oenv, tempo, dur):
+    """8th-note pulse times if the recording keeps ONE tempo from start to end (played to a click), else None.
+    A beat tracker can slip where the band is thin (a quiet intro); a straight grid can't."""
+    import librosa
+    if dur < 45:
+        return None
+    t = librosa.times_like(oenv, sr=SR, hop_length=HOP)
+    e = oenv / (oenv.max() + 1e-9)
+    a, b = 0.05 * dur, 0.95 * dur
+
+    def fit(bpm, lo, hi, n):                               # best place for a 16th grid at this tempo
+        T = 60 / bpm / 4
+        ph = np.arange(n) * T / n
+        k = np.arange(int(lo / T), int(hi / T))
+        v = np.interp(ph[:, None] + k * T, t, e).mean(1)
+        return v.max(), ph[int(v.argmax())], T
+
+    _, bpm = max((fit(x, a, b, 16)[0], x) for x in np.arange(tempo * 0.94, tempo * 1.06, 0.02))
+    top, ph, T = fit(bpm, a, b, 32)
+    drift = [((fit(bpm, lo, lo + 20, 32)[1] - ph) / T + 0.5) % 1 * T - 0.5 * T for lo in np.linspace(a, b - 20, 7)]
+    if top / e.mean() < 1.7 or max(abs(d) for d in drift) > 0.015:
+        return None
+    ev = [np.interp(np.arange(ph + j * T, dur, 2 * T), t, e).mean() for j in (0, 1)]
+    say(f"  (one steady tempo all the way: {bpm:.2f} BPM)")
+    return np.arange(ph + int(np.argmax(ev)) * T, dur, 2 * T)
+
+
 def band_pulse(band, tempo):
     """8th-note pulse times through the whole recording, following the band."""
     import librosa
     oenv = librosa.onset.onset_strength(y=band, sr=SR, hop_length=HOP)
+    p = steady_pulse(oenv, tempo, len(band) / SR)
+    if p is not None:
+        return p, oenv, librosa.time_to_frames(p, sr=SR, hop_length=HOP)
     _, bf = librosa.beat.beat_track(onset_envelope=oenv, sr=SR, hop_length=HOP, start_bpm=2 * tempo, tightness=50)
     p = librosa.frames_to_time(bf, sr=SR, hop_length=HOP)
     want = 60.0 / (2 * tempo)
