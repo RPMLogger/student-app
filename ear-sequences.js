@@ -6,6 +6,9 @@
    A pattern is its digits as steps from the group's 1 (1231 → 0 1 2 0). 32171 dips one step below its 1.
    Minor pentatonic can also go string by string (two notes per string → each group starts 2 notes higher,
    2 octaves, turn at the 6th string), from each string's 1st or 2nd note.
+   Chords: the same rule on a chord's own notes, as if the chord were a 3-note scale (1 2 3 = do mi so, 4 = do' an octave up).
+   7th and 6th chords = a 4-note scale (1 2 3 4 = do mi so ti, 5 = do').
+   Inversions: 1 = the inversion's lowest note (1st inversion 12321 = mi so do' so mi), climbing from there to the same note an octave up.
    Sound: window.RPMPiano (ear-intervals.js). Labels: window.RPMLabels (ear-labels.js). */
 (function(){
 /* ---------- scales: syllables up (and down where the names change), half steps ---------- */
@@ -17,7 +20,22 @@ const SCALES={
   whole:   {n:"Whole tone",       up:"do re mi fi si te", down:"do re mi se le te", st:[0,2,4,6,8,10], set:"wt"},
   minpent: {n:"Minor pentatonic", up:"do me fa so te",          st:[0,3,5,7,10], set:"mp"},
   chrom:   {n:"Chromatic",        up:"do di re ri mi fa fi so si la li ti", down:"do ra re me mi fa se so le la te ti",
-            st:[0,1,2,3,4,5,6,7,8,9,10,11], set:"ch"}
+            st:[0,1,2,3,4,5,6,7,8,9,10,11], set:"ch"},
+  /* chords (kind "chords"): three notes per octave */
+  cMaj: {n:"Major",      full:"Major chord",      kind:"chords", up:"do mi so", st:[0,4,7], set:"tr"},
+  cMin: {n:"Minor",      full:"Minor chord",      kind:"chords", up:"do me so", st:[0,3,7], set:"tr"},
+  cDim: {n:"Diminished", full:"Diminished chord", kind:"chords", up:"do me se", st:[0,3,6], set:"tr"},
+  cAug: {n:"Augmented",  full:"Augmented chord",  kind:"chords", up:"do mi si", st:[0,4,8], set:"tr"},
+  cSus2:{n:"Sus2",       full:"Sus2 chord",       kind:"chords", up:"do re so", st:[0,2,7], set:"tr"},
+  cSus4:{n:"Sus4",       full:"Sus4 chord",       kind:"chords", up:"do fa so", st:[0,5,7], set:"tr"},
+  /* 7th and 6th chords: four notes per octave (names as in ear-chords.js) */
+  cMaj7:{n:"Maj7", full:"Maj7 chord", kind:"chords", up:"do mi so ti", st:[0,4,7,11], set:"sv"},
+  cMin7:{n:"Min7", full:"Min7 chord", kind:"chords", up:"do me so te", st:[0,3,7,10], set:"sv"},
+  cDom7:{n:"7", full:"7 chord", kind:"chords", up:"do mi so te", st:[0,4,7,10], set:"sv"},
+  cMinMaj7:{n:"MinMaj7", full:"MinMaj7 chord", kind:"chords", up:"do me so ti", st:[0,3,7,11], set:"sv"},
+  cM7b5:{n:"Min7♭5", full:"Min7♭5 chord", kind:"chords", up:"do me se te", st:[0,3,6,10], set:"sv"},
+  cMin6:{n:"Min6", full:"Min6 chord", kind:"chords", up:"do me so la", st:[0,3,7,9], set:"sv"},
+  cSix:{n:"6", full:"6 chord", kind:"chords", up:"do mi so la", st:[0,4,7,9], set:"sv"}
 };
 for(const k in SCALES){ const s=SCALES[k]; s.up=s.up.split(" "); s.down=s.down?s.down.split(" "):s.up; s.N=s.st.length; }
 
@@ -33,7 +51,11 @@ const SETS={
   wt:[P("12321"),P("1231"),P("123"),P("1321"),P("13"),P("135"),P("14")],
   mp:[P("12321"),P("1231"),P("1321"),P("13"),P("1234531"),P("1354321"),P("135321"),P("32123"),P("3213"),P("3123"),
       P("4321234"),P("543212345"),P("5432135"),P("5312345"),P("53135"),P("14"),P("15"),P("31"),P("41"),P("51")],
-  ch:[P("The scale",[0])]
+  ch:[P("The scale",[0])],
+  tr:[P("123"),P("1231"),P("12321"),P("1321"),P("13"),P("321"),P("3213"),P("3123"),P("32123"),
+      P("1234"),P("1234321"),P("4321234")],
+  sv:[P("1234"),P("4321"),P("1234321"),P("4321234"),P("123"),P("1231"),P("12321"),P("1321"),P("13"),P("14"),
+      P("12345"),P("123454321")]
 };
 
 /* ---------- the rule ----------
@@ -78,6 +100,10 @@ const $=id=>document.getElementById(id), LB=window.RPMLabels;
 let scale="major", pat=0, str="off", gap=0, groups=[], rt=null, root=0, fresh=false, lastRoot=-1;
 let view="notes", pos="open", keepScale="major";               // Tab view: guitar tab in one position, key fixed by it
 const tab=()=>view==="tab";
+/* Scales | Chords: each side remembers its own scale/chord, pattern and view */
+let kind="scales"; const other={scales:null, chords:{scale:"cMaj",pat:0,view:"notes"}};
+const INVS=["Root position","1st inversion","2nd inversion","3rd inversion"]; let inv=0;
+const kindOf=k=>SCALES[k].kind||"scales", fullName=()=>SCALES[scale].full||SCALES[scale].n;
 /* backing (Major): piano chords made here, one per bar, played on every note of the chosen value (quarter / 8th /
    triplet / 16th), in the exercise's key and tempo, softer than the melody. Degrees are scale indexes (0 = I). */
 const PROGS={i45:{n:"I · IV · V · I",d:[0,3,4,0]}, i645:{n:"I · vi · IV · V",d:[0,5,3,4]}};
@@ -91,7 +117,9 @@ const st=RPMRoll.controls($("sqCtl"),{bpm:80,onChange:k=>{ if(k==="sub"&&!roll.b
 function tabRoot(){ const P=POSITIONS[pos], S=SCALES[P.scale];
   root=P.base+12;                                               // an octave above guitar pitch: the piano samples start at A2
   rt=LB.root(P.key,[...new Set([...S.up,...S.down].map(LB.fromSyl))]); }
-function newRoot(){ if(tab()) return tabRoot(); let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); lastRoot=r; root=r;
+function newRoot(){ if(tab()) return tabRoot(); let r; do{ r=45+Math.floor(Math.random()*11); }while(r===lastRoot); lastRoot=r;
+  root=kind==="chords"?r-semis(scale,inv):r;                    // chords: the lowest note sung is A2..G3 in every inversion
+ 
   const S=SCALES[scale], degs=[...new Set([...S.up,...S.down].map(LB.fromSyl))]; rt=LB.root(r%12,degs); fresh=true; }
 const inRange=(m,lo)=>lo+(((m-lo)%12)+12)%12;                  // m moved by octaves into lo .. lo+11
 function chordNotes(d){                                         // bass A2..G♯3 (the piano samples start at A2), triad A3..G♯4
@@ -108,10 +136,15 @@ function chordName(d){ const s=syl(scale,d,"up"), p=LB.parts(LB.fromSyl(s),rt,s)
   return p.let+(third===3?(fifth===6?"°":"m"):""); }
 function chipsHtml(list,isOn){ return list.map(([v,l])=>`<button data-v="${v}" aria-pressed="${isOn(v)}">${l}</button>`).join(""); }
 function drawPickers(){
+  const ch=kind==="chords";
+  $("sqKind").innerHTML=chipsHtml([["scales","Scales"],["chords","Chords"]],v=>v===kind);
+  $("sqViewRow").hidden=ch; $("sqScaleLbl").textContent=ch?"Triads":"Scale"; $("sqSevRow").hidden=$("sqInvRow").hidden=!ch;
+  $("sqInv").innerHTML=chipsHtml(INVS.slice(0,SCALES[scale].N).map((n,i)=>[i,n]),v=>+v===inv);
   $("sqView").innerHTML=chipsHtml([["notes","Notes"],["tab","Tab"]],v=>v===view);
   $("sqScaleRow").hidden=tab(); $("sqRoll").classList.toggle("tab",tab());
-  $("sqHow").innerHTML=tab()?HOW_TAB:HOW_NOTES;
-  $("sqScale").innerHTML=chipsHtml(Object.entries(SCALES).map(([k,s])=>[k,s.n]),v=>v===scale);
+  $("sqHow").innerHTML=tab()?HOW_TAB:ch?howChords():HOW_NOTES;
+  const list=f=>chipsHtml(Object.entries(SCALES).filter(([k,s])=>kindOf(k)===kind&&f(s)).map(([k,s])=>[k,s.n]),v=>v===scale);
+  $("sqScale").innerHTML=list(s=>s.set!=="sv"); $("sqSev").innerHTML=list(s=>s.set==="sv");
   $("sqPat").innerHTML=chipsHtml(pats().map((p,i)=>[i,p.name]),v=>+v===pat);
   $("sqStrRow").hidden=scale!=="minpent"||tab();
   $("sqStr").innerHTML=chipsHtml([["off","Off"],["1","From each string's 1st note"],["2","From each string's 2nd note"]],v=>v===str);
@@ -120,8 +153,9 @@ function drawPickers(){
   $("sqBk").innerHTML=chipsHtml([["off","Off"],...Object.entries(PROGS).map(([k,p])=>[k,p.n])],v=>v===bk);
 }
 const HOW_NOTES=$("sqHow").innerHTML,
+  howChords=()=>`<b>How to practise:</b> sing each group with the piano. Here the pattern counts the notes of the chord: ${SCALES[scale].N===4?"<b>1 2 3 4</b>":"<b>1 2 3</b>"} is <b>${SCALES[scale].up.map((x,i)=>syl(scale,inv+i,"up")).join(" ")}</b>, and <b>${SCALES[scale].N+1}</b> is the next ${syl(scale,inv,"up")} up. Each group starts on the next chord note until one starts on high ${syl(scale,inv,"up")}, then it turns and comes back down the same way. Slow the tempo down until every group is clean, then speed up.`,
   HOW_TAB=`<b>How to practise:</b> play each group as it reaches the line. The numbers are frets, the lines are strings (high e on top). It climbs one note at a time from the lowest note of the position until a group reaches its highest note, then turns and comes back down the same way. Slow the tempo down until every group is clean, then speed up.`;
-function opt(){ return scale==="minpent"&&str!=="off"?{step:2,a:str==="2"?1:0}:{}; }
+function opt(){ if(kind==="chords") return {a:inv}; return scale==="minpent"&&str!=="off"?{step:2,a:str==="2"?1:0}:{}; }
 function lab(i,dir){ const s=syl(scale,i,dir); return LB.html(LB.parts(LB.fromSyl(s),rt,s)); }
 const inl=(i,dir)=>{ const s=syl(scale,i,dir), p=LB.parts(LB.fromSyl(s),rt,s); return p[LB.list()[0]]; };   // overview: main label only
 function drawAll(cur){                                          // the whole sequence as text, current group marked
@@ -157,16 +191,19 @@ function stop(){ roll.stop(); $("sqGo").textContent="Start"; $("sqGo").classList
 async function start(){
   const go=$("sqGo");
   if(!fresh) newRoot(); fresh=false; layout(); drawAll(-1);
-  $("sqKey").innerHTML=`${SCALES[scale].n} in <b>${rt.name}</b>`+(tab()?` · ${POSITIONS[pos].n.toLowerCase()}`:"")+` · ${pats()[pat].name}`;
+  $("sqKey").innerHTML=`${fullName()} in <b>${rt.name}</b>`+(kind==="chords"?` · ${INVS[inv].toLowerCase()}`:"")+(tab()?` · ${POSITIONS[pos].n.toLowerCase()}`:"")+` · ${pats()[pat].name}`;
   go.textContent="Stop"; go.classList.add("stop");
   roll.play(st,{sounds:bkSounds, onNote:(k,x)=>{ if(x.ni===0) drawAll(x.gi); },
     onEnd:()=>{ go.textContent=tab()?"Start":"Next key"; go.classList.remove("stop"); drawAll(-1); }});
 }
 const pick=(el,f)=>el.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; f(b.dataset.v); drawPickers(); stop(); });
+pick($("sqKind"),v=>{ if(v===kind) return; other[kind]={scale,pat,view}; kind=v; ({scale,pat,view}=other[v]); newRoot(); });
 pick($("sqView"),v=>{ if(v===view) return; view=v;
   if(tab()){ keepScale=scale; if(scale!==POSITIONS[pos].scale){ scale=POSITIONS[pos].scale; pat=0; } tabRoot(); }
   else{ if(keepScale!==scale){ scale=keepScale; pat=0; } newRoot(); } });
-pick($("sqScale"),v=>{ if(v!==scale){ scale=v; pat=0; newRoot(); } });
+const pickScale=v=>{ if(v!==scale){ scale=v; pat=0; if(inv>=SCALES[v].N) inv=0; newRoot(); } };
+pick($("sqScale"),pickScale); pick($("sqSev"),pickScale);
+pick($("sqInv"),v=>{ if(+v!==inv){ inv=+v; newRoot(); } });
 pick($("sqPat"),v=>{ pat=+v; });
 pick($("sqStr"),v=>{ str=v; });
 pick($("sqGap"),v=>{ gap=+v; });

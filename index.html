@@ -453,7 +453,7 @@ main .muted{max-width:70ch}
     <div class="brand">
       <div class="dot" aria-hidden="true"></div>
       <div><div class="name">RED PICK MUSIC</div><div class="sub">GUITAR STUDIES</div></div>
-      <span class="hdr-build">Build <span id="buildNo">81</span></span>
+      <span class="hdr-build">Build <span id="buildNo">82</span></span>
     </div>
     <nav class="nav" role="tablist">
       <button role="tab" aria-selected="true" data-tab="home">Homework</button>
@@ -638,13 +638,16 @@ main .muted{max-width:70ch}
       <p class="how"><b>How to practise:</b> sing each note as it reaches the line. The coloured notes are the ones that give the scale its sound, so lean into them. Stay on one scale until it comes easily. <b>Quiz:</b> listen, sing it back, then pick the scale; the notes appear once you've answered.</p>
     </div>
 
-    <!-- SEQUENCES · singing patterns up and down a scale (ear-sequences.js; the list lives in singing-sequences.md) -->
+    <!-- SEQUENCES · singing patterns up and down a scale or a chord (ear-sequences.js; the list lives in singing-sequences.md) -->
     <div id="exSeq" class="ex" hidden>
       <button class="back" data-back>← Ear &amp; singing</button>
+      <div class="iv-modes" id="sqKind"></div>
       <div class="card ex-card">
-        <div><div class="label" style="margin-bottom:8px">View</div><div class="chips" id="sqView"></div></div>
+        <div id="sqViewRow"><div class="label" style="margin-bottom:8px">View</div><div class="chips" id="sqView"></div></div>
         <div><div class="label" style="margin-bottom:8px">Show notes as</div><div class="chips" id="sqLabels"></div></div>
-        <div id="sqScaleRow"><div class="label" style="margin-bottom:8px">Scale</div><div class="chips" id="sqScale"></div></div>
+        <div id="sqScaleRow"><div class="label" id="sqScaleLbl" style="margin-bottom:8px">Scale</div><div class="chips" id="sqScale"></div></div>
+        <div id="sqSevRow" hidden><div class="label" style="margin-bottom:8px">7th &amp; 6th chords</div><div class="chips" id="sqSev"></div></div>
+        <div id="sqInvRow" hidden><div class="label" style="margin-bottom:8px">Inversion</div><div class="chips" id="sqInv"></div></div>
         <div><div class="label" style="margin-bottom:8px">Pattern</div><div class="chips" id="sqPat"></div></div>
         <div id="sqStrRow"><div class="label" style="margin-bottom:8px">String by string (two notes per string)</div><div class="chips" id="sqStr"></div></div>
         <div><div class="label" style="margin-bottom:8px">Rest between groups (in notes)</div><div class="chips" id="sqGap"></div></div>
@@ -935,15 +938,15 @@ $("tv").addEventListener("change",e=>{ teacher=e.target.checked; renderTheory();
 $("scrim").addEventListener("click",e=>{ if(e.target.id==="scrim"||e.target.id==="shClose") $("scrim").hidden=true; });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") $("scrim").hidden=true; });
 </script>
-<script src="ear-labels.js?v=81"></script>
+<script src="ear-labels.js?v=82"></script>
 <script src="ear-roll.js?v=44a"></script>
-<script src="ear-scales.js?v=81"></script>
+<script src="ear-scales.js?v=82"></script>
 <script src="ear-intervals.js?v=43a"></script>
-<script src="ear-chords.js?v=81"></script>
-<script src="ear-itrainer.js?v=81"></script>
-<script src="ear-sequences.js?v=81"></script>
-<script src="ear-modes.js?v=81"></script>
-<script src="fretboard.js?v=81"></script>
+<script src="ear-chords.js?v=82"></script>
+<script src="ear-itrainer.js?v=82"></script>
+<script src="ear-sequences.js?v=82"></script>
+<script src="ear-modes.js?v=82"></script>
+<script src="fretboard.js?v=82"></script>
 <script src="practice.js?v=44a"></script>
 <script src="reading.js?v=44d"></script>
 </body>
