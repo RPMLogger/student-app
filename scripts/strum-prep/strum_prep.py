@@ -343,7 +343,9 @@ def main():
     mm = lambda s: f"{int(s // 60)}:{s % 60:04.1f}"
     say("")
     say(f"Done in {time.time() - t_start:.0f}s → {out}")
-    say(f"  bar 1 starts at {mm(beats[0])} in the recording; the last beat ends at {mm(beats[-1])}")
+    first = (f"at {mm(beats[0])} in the recording" if beats[0] >= 0      # bar 1 can fall a hair before the recording starts
+             else f"{-beats[0]:.1f} s before the recording starts")
+    say(f"  bar 1 starts {first}; the last beat ends at {mm(beats[-1])}")
     say(f"  the band plays between {local_bpm.min():.0f} and {local_bpm.max():.0f} BPM (your song file says {tempo:g})")
     if harmony is not None: say(f"  chords match the band: {harmony * 100:.0f}%")
     if melody_match is not None: say(f"  written melody matches the singer: {melody_match * 100:.0f}% (scoops and slides keep this below 100)")

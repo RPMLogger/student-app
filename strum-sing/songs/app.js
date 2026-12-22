@@ -1400,7 +1400,7 @@
     for (let i = 4; i < B.length; i++) bpm.push(240 / (B[i] - B[i - 4]));   // over a bar of 4 beats, so one late hit doesn't count
     const lo = Math.round(Math.min(...bpm)), hi = Math.round(Math.max(...bpm)), at = s => `${mmss(s)}.${Math.floor(s * 10 % 10)}`;
     return `<div class="row"><b class="trk-n">${esc(trkSync.recording || m.name)}</b><span class="hint">${mmss(trkBuf.duration)}</span></div>
-      <div class="hint">Practice track: band${vocBuf ? ' + vocal' : ''}, synced to the recording's own beat — bar 1 at ${at(B[0])}, the band plays ${lo === hi ? '♩ = ' + lo : lo + '–' + hi + ' BPM'}.
+      <div class="hint">Practice track: band${vocBuf ? ' + vocal' : ''}, synced to the recording's own beat — bar 1 ${B[0] < 0 ? Math.abs(B[0]).toFixed(1) + ' s before the recording starts' : 'at ' + at(B[0])}, the band plays ${lo === hi ? '♩ = ' + lo : lo + '–' + hi + ' BPM'}.
         Play, the metronome, strums and the roll follow it. ${vocBuf ? 'On the play bar, <b>Band</b> and <b>Vocal</b> each have their own volume: Vocal down = sing it yourself, Band down = the singer alone.' : ''}</div>
       <div class="row"><button data-t="del">Remove</button></div>`;
   }
