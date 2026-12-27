@@ -18,6 +18,8 @@ How the beats are found:
      bar 1 within one pulse.
   4. The written melody (dotPitch) is matched against the sung pitch, phrase
      by phrase; if every phrase agrees bar 1 is a pulse off, it's moved.
+  5. The beats go onto the band's real attacks (refine_beats.py): the tracker
+     above hears them ~25 ms late.
 """
 import argparse, hashlib, json, os, re, subprocess, sys, time
 import numpy as np
@@ -324,11 +326,16 @@ def main():
     # ---- beats: the time of every played beat (and the end of the last one)
     nbeats = S["nlive"] // 4
     beats = pulse_time(OFF + 2 * np.arange(nbeats + 1))
+    from refine_beats import refine, place16, report
+    fine, fsr = librosa.load(bpath, sr=44100, mono=True)
+    was = beats
+    beats, lag, own = refine(fine, fsr, was)
+    say("  (" + report(was, beats, lag, own) + ")")
     ibi = np.diff(beats)
     local_bpm = 60 / np.convolve(ibi, np.ones(4) / 4, mode="valid") if len(ibi) > 4 else 60 / ibi
 
     # ---- the singer's line, on the song's own 16ths, in the written octave
-    pos16 = (time_pulse(ct) - OFF) * 2
+    pos16 = place16(beats, ct)
     octv = 0
     if mel:
         diffs = []
