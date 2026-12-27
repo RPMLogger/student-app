@@ -15,6 +15,7 @@ window.Guitar = (() => {
     'E': '022100', 'Em': '022000', 'E7': '020100', 'Em7': '022030', 'Emaj7': '021100', 'Esus4': '022200', 'E5': '022xxx',
     'Eadd9': '024100', 'E7sus4': '020200',
     'F': '133211', 'Fmaj7': 'xx3210',
+    'G5': '3x003x', 'D5': 'xx023x',                    // open power chords: the high strings give the up strums a sound
     'G': '320033', 'G7': '320001', 'Gmaj7': '320002', 'G6': '320000', 'Gsus4': '330013',
     'G/F#': '2x0033', 'D/F#': '2x0232', 'C/G': '332010', 'Am/G': '3x2210', 'G/B': 'x20033', 'C/E': '032010', 'D/A': 'x00232',
   };
@@ -194,7 +195,10 @@ window.Guitar = (() => {
     if (kind === 'X' || !sh) { damp(t); noise(t, (kind === 'X' ? 0.3 : 0.14) * (typeof accent === 'number' ? accent : 1), kind === 'X' ? 1400 : 2200); return; }
     let strings = sh.map((f, s) => f == null ? null : { s, midi: TUNE[s] + f + (shift || 0) }).filter(Boolean);
     let gap = 0.016, vol = 0.24;
-    if (kind === 'U') { strings = strings.filter(x => x.s >= 3).reverse(); vol = 0.13; gap = 0.012; }
+    if (kind === 'U') {                      // up = the high strings; a low chord (power chord) gives its top 3, so it's never silent
+      const high = strings.filter(x => x.s >= 3);
+      strings = (high.length > 1 ? high : strings.slice(-3)).reverse(); vol = 0.13; gap = 0.012;
+    }
     else if (kind === 'B') { strings = strings.slice(0, 2); vol = 0.28; gap = 0.024; }
     const boost = accent === true ? 1.08 : +accent || 1;        // true = bar downbeat, number = accent strength
     vol *= boost;

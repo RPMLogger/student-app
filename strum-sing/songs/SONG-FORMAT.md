@@ -19,6 +19,7 @@ Song files live in `Claude Code Folder/strum-sing-songs/`, which also holds each
 | `six` | `true` = always show the e/a (16th) columns |
 | `melShift` | half steps from the sheet's key to the chords' key (sheet in F, chords in D → `-3`). Only used by `dotPitch` |
 | `sections` | list of sections, in play order |
+| `official` | the song's official strums, set by **Save strums as official** (`{ beats, sections: [{ id, name, nbars, bars, acc, stc }] }`). **Restore strums…** puts them back. Leave it out of a new file: Import takes the file's own strums as the official ones |
 
 `track` (set by the app, not by hand): the song's backing track. The audio itself stays in the browser (IndexedDB), never in the file.
 `{ key, name, start, bpm }` for a plain MP3 (one steady tempo). A **practice track** made by `scripts/strum-prep` adds

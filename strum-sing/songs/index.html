@@ -24,6 +24,7 @@
   button:hover { background:#f3f3f1; }
   button.main { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
   button.main:hover { background:#196a63; }
+  #bOfficial:disabled { opacity:1; color:var(--accent); border-color:transparent; background:none; cursor:default; padding-left:0; }
   input[type=text], input[type=number], input:not([type]), select, textarea {
     border:1px solid #c9c7c2; border-radius:5px; padding:5px 7px; font-size:13px; background:#fff; }
   input[type=number] { width:64px; }
@@ -263,7 +264,7 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">82</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
+  <div class="brand"><a class="home" href="../" title="Back to Strum &amp; Sing home">← Home</a><b>Songs</b><span>pick a pattern · paste lyrics · fix by hand</span><span style="margin-left:auto">b<span id="buildNo">83</span></span><a class="home" href="./" onclick="location.replace(location.pathname+'?r='+Date.now());return false" title="Reload the app with the newest version">↻ Refresh</a></div>
 
   <div class="box">
     <div class="row"><select id="songSel"></select></div>
@@ -292,9 +293,10 @@
     <div id="patGrid"></div>
     <div class="hint" style="margin-bottom:8px">Click a slot to change it: ↓ → <b>long ↓</b> (accent, louder) → ↑ → <b>long ↑</b> → B (bass) → × (chuck) → empty. ⇧-click = accent on/off · ⌥-click = <b>staccato</b> • (short, choked) on/off.</div>
     <div class="row" id="apRow">Bars <input type="number" id="apFrom" min="1" value="1"> to <input type="number" id="apTo" min="1" value="1"><button id="applyBars" title="Put the pattern on these bars only (the bar numbers are under the bars on the sheet; marking a stretch on the Count row fills them in)">Apply to these bars</button></div>
-    <div class="row"><button id="applyAll" class="main">Apply to whole song</button><button id="hear">▶ Hear it</button><button id="bRestore" title="Put back the strums from a song file (the one read off the sheet music). Words, chords and lyrics stay.">Restore strums…</button></div>
+    <div class="row"><button id="applyAll" class="main">Apply to whole song</button><button id="hear">▶ Hear it</button><button id="bRestore" title="Put back the official strums (or the strums from a song file). Words, chords and lyrics stay.">Restore strums…</button></div>
+    <div class="row"><button id="bOfficial"></button></div>
     <input type="file" id="fRestore" accept=".json,application/json" hidden>
-    <div id="rsBox" hidden><div class="hint" id="rsInfo"></div><div class="row" id="rsBtns"><button id="rsKeep" class="main">Restore, keep my accents &amp; staccatos</button><button id="rsAll">Restore, use the file's</button><button id="rsNo">Cancel</button></div></div>
+    <div id="rsBox" hidden><div class="hint" id="rsInfo"></div><div class="row" id="rsBtns"><button id="rsKeep" class="main">Restore, keep my accents &amp; staccatos</button><button id="rsAll">Restore, use the saved ones</button><button id="rsFile">From a file…</button><button id="rsNo">Cancel</button></div></div>
   </div>
 
   <div class="box" id="pkBox">
@@ -375,8 +377,8 @@
   </div>
 </dialog>
 
-<script src="syllables.js?v=82"></script>
-<script src="guitar.js?v=82"></script>
-<script src="app.js?v=82"></script>
+<script src="syllables.js?v=83"></script>
+<script src="guitar.js?v=83"></script>
+<script src="app.js?v=83"></script>
 </body>
 </html>

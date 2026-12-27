@@ -603,7 +603,7 @@
     nowMap = {}; nowEls = [];
     $('paper').querySelectorAll('[data-g]').forEach(e => (nowMap[e.dataset.g] = nowMap[e.dataset.g] || []).push(e));
     document.querySelectorAll('.sc').forEach(c => c.classList.toggle('on', !!ui.sel && +c.dataset.i === ui.sel.s));
-    markPaint();
+    markPaint(); offPaint();
     renderRoll();
   }
   let rq = 0;
@@ -751,7 +751,7 @@
   }
 
   /* ---------- left side events ---------- */
-  function switchSong(id) { stop(); song = store.songs[id]; store.cur = id; undoS.length = redoS.length = 0; ui.sel = null; ui.from = 'all'; ui.mark = null; ui.accFrom = null; accPaint(); save(); renderAll(); }
+  function switchSong(id) { stop(); rsFile = null; $('rsBox').hidden = true; song = store.songs[id]; store.cur = id; undoS.length = redoS.length = 0; ui.sel = null; ui.from = 'all'; ui.mark = null; ui.accFrom = null; accPaint(); save(); renderAll(); }
   $('songSel').addEventListener('change', e => switchSong(e.target.value));
   $('bNew').addEventListener('click', () => { addSong(newSong()); switchSong(song.id); $('fTitle').select(); });
   $('bDup').addEventListener('click', () => { const s = JSON.parse(JSON.stringify(song)); s.id = uid(); s.title += ' (copy)'; addSong(s); switchSong(s.id); });
@@ -776,6 +776,7 @@
       const s = JSON.parse(await f.text());
       if (!s || !Array.isArray(s.sections) || !Array.isArray(s.pattern)) throw new Error('not a Strum & Sing song');
       if (store.songs[s.id]) s.id = uid();
+      if (!s.official && s.sections.some(x => (x.bars || []).length)) s.official = strumsOf(s);   // a new song starts with the file's strums as the official ones
       addSong(s); switchSong(s.id);
     } catch (err) { alert('Could not import: ' + err.message); }
   });
@@ -928,8 +929,35 @@
 
   /* Restore strums from a song file (the one read off the sheet music): only sec.bars change.
      Sections match by id, else by name, else by place; words, chords, lyrics and dots stay. */
-  let rsFile = null, rsT = 0;
-  $('bRestore').addEventListener('click', e => { e.currentTarget.blur(); $('fRestore').click(); });
+  let rsFile = null, rsT = 0, rsOff = false;                  // rsOff = restoring the official strums, not a file's
+  /* Official strums: this song's own saved version (song.official). "Save as official" records the strums, accents and
+     staccatos as they are now; Restore strums… puts them back. Exported with the song. */
+  function strumsOf(s) {
+    return { beats: s.beats || 4, sections: s.sections.map(x => {
+      const n = x.nbars | 0, fill = a => Array.from({ length: n }, (_, b) => (a || [])[b] | 0);
+      return { id: x.id, name: x.name, nbars: n, bars: (x.bars || []).slice(0, n), acc: fill(x.acc), stc: fill(x.stc) };
+    }) };
+  }
+  const strumSig = o => o ? JSON.stringify([o.beats, o.sections.map(x => [x.id, x.bars, x.acc, x.stc])]) : '';
+  function offPaint() {
+    const same = !!song.official && strumSig(song.official) === strumSig(strumsOf(song)), b = $('bOfficial');
+    b.disabled = same; b.classList.toggle('main', !same);
+    b.textContent = same ? '✓ These are the official strums' : 'Save strums as official';
+    b.title = same ? '' : 'Record the strums, accents and staccatos as they are now as this song\'s official version. Restore strums… brings them back.';
+  }
+  $('bOfficial').addEventListener('click', () => {
+    snap(); song.official = strumsOf(song); save(); offPaint();
+    $('rsInfo').textContent = 'Saved as the official strums of this song. ⌘Z undoes.';
+    $('rsBtns').hidden = true; $('rsBox').hidden = false; clearTimeout(rsT); rsT = setTimeout(() => { $('rsBox').hidden = true; }, 6000);
+  });
+  $('rsFile').addEventListener('click', () => $('fRestore').click());
+  $('bRestore').addEventListener('click', e => {
+    e.currentTarget.blur();
+    if (!song.official || (song.official.beats || 4) !== song.beats || !rsMatch(song.official).length) { $('fRestore').click(); return; }
+    rsFile = song.official; rsOff = true;
+    $('rsInfo').innerHTML = 'Put back this song\'s <b>official strums</b>? Words, chords and lyrics stay.';
+    clearTimeout(rsT); $('rsFile').hidden = false; $('rsBtns').hidden = false; $('rsBox').hidden = false;
+  });
   function rsMatch(f) {
     const used = new Set(), out = [];
     song.sections.forEach((sec, i) => {
@@ -948,7 +976,7 @@
       if ((s.beats || 4) !== song.beats) throw new Error(`the file is in ${s.beats || 4}/4 and this song is in ${song.beats}/4`);
       const pairs = rsMatch(s);
       if (!pairs.length) throw new Error('none of its sections match this song');
-      rsFile = s;
+      rsFile = s; rsOff = false; $('rsFile').hidden = true;
       const miss = song.sections.length - pairs.length, odd = pairs.filter(([a, b]) => (b.bars || []).length !== a.nbars).map(([a]) => a.name);
       const fm = s.sections.some(x => (x.acc || []).some(v => v) || (x.stc || []).some(v => v));
       $('rsInfo').innerHTML = `From <b>${esc(s.title || f.name)}</b>: ${pairs.length} of ${song.sections.length} sections match.` +
@@ -974,7 +1002,7 @@
       }
     });
     save(); renderPaper();
-    $('rsInfo').textContent = nb ? `Restored ${nb} bar${nb > 1 ? 's' : ''} from the file${keep ? ', kept your accents & staccatos' : ''}. ⌘Z undoes.` : 'Nothing to change: this song already matches the file.';
+    $('rsInfo').textContent = nb ? `Restored ${nb} bar${nb > 1 ? 's' : ''} from ${rsOff ? 'the official strums' : 'the file'}${keep ? ', kept your accents & staccatos' : ''}. ⌘Z undoes.` : 'Nothing to change: this song already matches ' + (rsOff ? 'the official strums.' : 'the file.');
     $('rsBtns').hidden = true; $('rsBox').hidden = false;
     clearTimeout(rsT); rsT = setTimeout(() => { $('rsBox').hidden = true; }, 8000);
   }
